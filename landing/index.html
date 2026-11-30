@@ -28,6 +28,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
+<link rel="preload" as="image" href="/assets/video/hero-poster-v6.jpg" fetchpriority="high">
 
 <script type="application/ld+json">
 {
@@ -76,7 +77,7 @@
 
   <!-- HERO -->
   <section class="hero">
-    <video class="hero-video" muted loop playsinline preload="auto" poster="/assets/video/hero-poster.jpg?v=3" aria-hidden="true" tabindex="-1" data-src="/assets/video/hero.mp4?v=3"></video>
+    <div class="hero-media" aria-hidden="true"><video class="hero-video" src="/assets/video/hero-v6.mp4" poster="/assets/video/hero-poster-v6.jpg" autoplay muted loop playsinline preload="auto" tabindex="-1"></video></div>
     <div class="wrap">
       <div class="hero-copy">
         <h1>Łatwy sposób<br>na lepiej<br>zorganizowaną pracę</h1>

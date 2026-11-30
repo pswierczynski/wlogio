@@ -115,14 +115,21 @@ button{font-family:inherit;}
   background:linear-gradient(90deg,rgba(0,0,0,.42) 0,rgba(0,0,0,.18) 45%,rgba(0,0,0,.04) 70%),linear-gradient(180deg,rgba(0,0,0,.35) 0,rgba(0,0,0,0) 180px);
 }
 .hero .wrap{position:relative; z-index:1; width:100%;}
-/* Wideo w tle hero (desktop): to samo dopasowanie co zdjęcie — cover, kotwica 66% / dół. Do startu odtwarzania widać pierwszą klatkę wideo (poster), nie zdjęcie. */
-.hero-video{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:66% bottom; z-index:0; pointer-events:none; background:#2a2622;}
+/* Wideo w tle hero. Plik (1088x864) zawiera dawny kadr 1472x640 przeskalowany x0.7525 i przesunięty o (-9.8, +187.3) px — poniższe wartości odtwarzają dokładnie dotychczasowe ustawienie (desktop: cover, kotwica 66% / dół; mobile: pole 240.7vw, dół = dół sekcji).
+   Do startu odtwarzania widać pierwszą klatkę tego samego wideo (poster). */
+.hero-media{
+  position:absolute; inset:0; z-index:0; overflow:hidden; container-type:size; background:#6f6a66; pointer-events:none;
+  --bw:max(103cqw, calc(100cqh * 2.3));              /* szerokość dawnego kadru po „cover” */
+  --x0:calc((100cqw - var(--bw)) * .66);              /* dawne przesunięcie poziome */
+  --y0:calc(100cqh - var(--bw) / 2.3);                /* dawny kadr przyklejony do dołu */
+  --vl:calc(var(--x0) + var(--bw) * .00883); --vt:calc(var(--y0) - var(--bw) * .16909);
+}
+.hero-video{position:absolute; display:block; max-width:none; object-fit:fill; width:calc(var(--bw) * .98222); height:calc(var(--bw) * .78003); left:var(--vl); top:var(--vt);}
+/* Gdyby wideo nie sięgało górnej krawędzi sekcji (telefon) — wypełnienie rozciągniętym górnym rzędem pierwszej klatki. */
+.hero-media::before{content:""; position:absolute; left:var(--vl); width:calc(var(--bw) * .98222); top:0; height:max(0px, calc(var(--vt) + 2px)); background:url("/assets/video/hero-poster-v6.jpg") 0 0/100% 4000% no-repeat;}
 .hero::before{z-index:1;}
-/* Mobile / pion: wideo poziome (1472x640) skalowane tak, by laptop+terminal miały te same marginesy i położenie co na zdjęciu pionowym (szerokość 240.7vw, dół wideo = dół sekcji). Górę wypełnia rozmyta pierwsza klatka wideo. */
 @media (max-width:700px), (orientation:portrait) and (max-width:980px){
-  .hero{isolation:isolate;}
-  .hero::after{content:""; position:absolute; inset:-30px; z-index:-1; background:url("/assets/video/hero-poster.jpg?v=3") 50% 0/cover no-repeat; filter:blur(24px); pointer-events:none;}
-  .hero-video{inset:auto; left:-121.3vw; bottom:0; top:auto; width:240.7vw; height:auto; aspect-ratio:1472/640; object-fit:fill; -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 16vw); mask-image:linear-gradient(180deg,transparent 0,#000 16vw);}
+  .hero-media{--bw:240.7vw; --x0:-121.3vw;}
 }
 .hero-copy{max-width:640px;}
 .hero h1{font-size:clamp(32px,3.2vw,48px); font-weight:700; letter-spacing:-0.02em; line-height:1.08; color:#fff;}

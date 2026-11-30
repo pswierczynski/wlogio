@@ -130,14 +130,12 @@ window.WLOGIO_APP_URL = (typeof window.WLOGIO_APP_URL === "string") ? window.WLO
     });
   });
 
-  /* Wideo w tle hero — desktop i mobile (inny kadr w CSS), bez reduced-motion — wtedy zostaje pierwsza klatka. */
+  /* Wideo w tle hero — gra natywnie (autoplay, muted, loop). Przy ograniczeniu animacji w systemie zostaje pierwsza klatka. */
   (function () {
     var v = document.querySelector(".hero-video");
     if (!v) return;
-    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { v.removeAttribute("autoplay"); v.pause(); return; }
     v.muted = true;
-    v.src = v.getAttribute("data-src");
     var pr = v.play();
     if (pr && pr.catch) pr.catch(function () {});
   })();
