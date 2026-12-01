@@ -476,10 +476,10 @@
                             </div>
 
                             {% else %}
-                            <div class="py-8 text-center text-base-content/40 text-sm bg-base-100 mt-[var(--bar-gap,3px)]">
-                                Brak wpisów.
-                                {% if emp_can_add %}<a href="{{ url_for('entries.add') }}" class="link link-primary">Dodaj pierwszy dzień</a>{% endif %}
-                            </div>
+                            <div class="py-10 flex flex-col items-center justify-center text-center bg-base-100 mt-[var(--bar-gap,3px)]">
+                                <img src="{{ url_for('static', filename='img/ill/empty_month.png') }}" alt="" class="w-20 sm:w-24 h-auto mb-2 select-none" draggable="false">
+                                <div class="text-sm text-base-content/50">W tym miesiącu nie dodano jeszcze żadnego dnia</div>
+                                                            </div>
                             {% endif %}
                         </div>
                     </div>
@@ -502,11 +502,9 @@
 </div>
 
 {% if not months_data %}
-<div class="card bg-base-100 shadow-sm">
-    <div class="card-body items-center text-center py-16">
-        <h3 class="text-lg font-semibold text-base-content/60">Brak wpisów</h3>
-        {% if emp_can_add %}<a href="{{ url_for('entries.add') }}" class="btn btn-primary mt-4">Dodaj pierwszy dzień</a>{% endif %}
-    </div>
+<div class="flex flex-col items-center justify-center text-center" style="min-height: calc(100dvh - 12rem)">
+    <img src="{{ url_for('static', filename='img/ill/empty_month.png') }}" alt="" class="w-20 sm:w-24 h-auto mb-3 select-none" draggable="false">
+    <h3 class="text-base font-semibold text-base-content/60">Nie dodano jeszcze żadnego dnia</h3>
 </div>
 {% endif %}
 

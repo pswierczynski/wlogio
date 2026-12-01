@@ -123,7 +123,8 @@
     {% else %}
     <div class="card bg-base-100 shadow-sm">
         <div class="card-body items-center text-center py-16">
-            <h3 class="text-lg font-semibold text-base-content/60">Kosz jest pusty</h3>
+            <img src="{{ url_for('static', filename='img/ill/empty_trash.png') }}" alt="" class="w-20 sm:w-24 h-auto mb-2 select-none" draggable="false">
+            <h3 class="text-base font-semibold text-base-content/60">Kosz jest pusty</h3>
         </div>
     </div>
     {% endif %}

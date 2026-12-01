@@ -78,13 +78,9 @@
 </div>
 
 {% if not employees %}
-<div class="card bg-base-100 shadow-sm">
-    <div class="card-body items-center text-center py-10">
-        <p class="text-base-content/50">Brak dodanych pracowników.</p>
-        <a href="{{ url_for('dashboard.employee_new') }}" class="btn btn-primary btn-sm mt-2">
-            Dodaj pierwszego pracownika
-        </a>
-    </div>
+<div class="flex flex-col items-center justify-center text-center" style="min-height: calc(100dvh - 16rem)">
+    <img src="{{ url_for('static', filename='img/ill/empty_people.png') }}" alt="" class="w-20 sm:w-24 h-auto mb-3 select-none" draggable="false">
+    <h3 class="text-base font-semibold text-base-content/60">Brak dodanych pracowników</h3>
 </div>
 {% else %}
 {# Lista pracowników pogrupowana wg statusu: W pracy / Na przerwie / Brak godziny
