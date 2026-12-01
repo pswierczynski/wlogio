@@ -39,8 +39,8 @@
         :root, [data-theme] { --su: 72.18% 0.2297 143.85; --wa: 75.58% 0.1708 62.54; --in: 56.11% 0.2404 261.11; --er: 61.22% 0.2082 22.24; }
         .text-warning { color: #FA930D; }
 
-        /* Zmiana koloru primary z niebieskiego (#4a00ff) na #1A1A19 */
-        .btn-primary { background-color: #1A1A19; border-color: #1A1A19; color: #ffffff; }
+        /* Zmiana koloru primary z niebieskiego daisyUI na #1A1A19 */
+        .btn-primary { background-color: #1A1A19; border-color: #1A1A19; color: #fff; }
         .btn-primary:hover { background-color: #000000; border-color: #000000; }
         .text-primary { color: #1A1A19; }
         .link-primary { color: #1A1A19; }
@@ -51,7 +51,7 @@
 
         /* Znaczniki (checkbox / radio): zaznaczone = czarne wypełnienie i biały symbol,
            niezaznaczone = obramowanie jak pola formularzy */
-        .checkbox, .checkbox-primary, .radio, .radio-primary { --chkbg: #1A1A19; --chkfg: #ffffff; }
+        .checkbox, .checkbox-primary, .radio, .radio-primary { --chkbg: #1A1A19; --chkfg: #fff; }
         .checkbox:checked, .radio:checked { background-color: #1A1A19; border-color: #1A1A19; }
         .checkbox:not(:checked), .radio:not(:checked) { border-color: #E5E3DC; }
 
@@ -110,18 +110,18 @@
            ramka i ciemnoszary symbol w środku (bez wypełnienia tła) */
         .dash-check {
             appearance: none; -webkit-appearance: none; display: block; flex-shrink: 0; cursor: pointer;
-            width: 18px; height: 18px; border: 2px solid #b4b8bc; border-radius: 3px; background-color: transparent;
+            width: 18px; height: 18px; border: 2px solid #B9BEC6; border-radius: 3px; background-color: transparent;
             background-position: center; background-repeat: no-repeat; background-size: 12px;
             transition: border-color .12s;
         }
-        .dash-check:hover { border-color: #5f6368; }
+        .dash-check:hover { border-color: #6B7280; }
         .dash-check:checked {
-            border-color: #5f6368;
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f6368' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+            border-color: #6B7280;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
         }
         .dash-check:indeterminate {
-            border-color: #5f6368;
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f6368' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E");
+            border-color: #6B7280;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E");
         }
         .dash-check:focus-visible { outline: 2px solid #1A1A19; outline-offset: 2px; }
         .col-time { width: 70px; min-width: 70px; }
@@ -209,7 +209,7 @@
 {% endif %}
 {% endwith %}
 
-<main class="container mx-auto px-3 sm:px-4 py-4 sm:py-6 max-w-6xl">
+<main class="container mx-auto px-3 sm:px-4 pt-4 sm:pt-6 pb-10 sm:pb-12 max-w-6xl">
     {% block content %}{% endblock %}
 </main>
 {% if current_user.is_authenticated %}</div>{# /content-corner #}{% endif %}
@@ -287,8 +287,8 @@
                 </a>
             </li>
             <li>
-                <form method="POST" action="{{ url_for('welcome.open_mine') }}" class="p-0">
-                    <button type="submit" class="w-full text-left flex items-center gap-3 px-4 py-2">
+                <form method="POST" action="{{ url_for('welcome.open_mine') }}" class="p-0 w-full" style="display:block">
+                    <button type="submit" class="w-full text-left flex items-center gap-3 px-4 py-2 {% if ep.startswith('welcome.') %}bg-base-200 font-semibold{% endif %}">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><rect x="3" y="4" width="18" height="13" rx="2" stroke-width="2"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 21h8M12 17v4"/></svg>
                         Terminal
                     </button>

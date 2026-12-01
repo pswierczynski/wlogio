@@ -363,8 +363,8 @@ def generate_pdf(months_data, user, hide_amounts=False):
             ('FONTNAME', (0, 0), (-1, 0), 'DejaVuSans-Bold'),
             ('FONTNAME', (0, 1), (-1, -1), 'DejaVuSans'),
             ('FONTSIZE', (0, 0), (-1, -1), 8),
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#eeeeee')),
-            ('GRID', (0, 0), (-1, -1), 0.4, colors.HexColor('#cccccc')),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#E5E3DC')),
+            ('GRID', (0, 0), (-1, -1), 0.4, colors.HexColor('#D1D5DB')),
             ('ALIGN', (5, 0), (-1, -1), 'RIGHT'),
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
             ('TOPPADDING', (0, 0), (-1, -1), 4),
@@ -398,11 +398,11 @@ def generate_pdf(months_data, user, hide_amounts=False):
             ('ALIGN', (1, 0), (1, -1), 'RIGHT'),
             ('TOPPADDING', (0, 0), (-1, -1), 3),
             ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
-            ('LINEBELOW', (0, 0), (-1, -2), 0.3, colors.HexColor('#eeeeee')),
+            ('LINEBELOW', (0, 0), (-1, -2), 0.3, colors.HexColor('#E5E3DC')),
         ]
         if razem_row_index is not None:
             summary_style += [
-                ('LINEABOVE', (0, razem_row_index), (-1, razem_row_index), 0.6, colors.HexColor('#999999')),
+                ('LINEABOVE', (0, razem_row_index), (-1, razem_row_index), 0.6, colors.HexColor('#9CA3AF')),
                 ('FONTNAME', (0, razem_row_index), (-1, razem_row_index), 'DejaVuSans-Bold'),
             ]
         summary_table.setStyle(TableStyle(summary_style))
