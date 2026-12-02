@@ -18,6 +18,8 @@ def create_app(config_name='default'):
         static_folder=os.path.join(base_dir, 'static'),
     )
     app.config.from_object(config[config_name])
+    if config_name == 'production' and not app.config.get('SECRET_KEY'):
+        raise RuntimeError('Brak SECRET_KEY: ustaw zmienną środowiskową SECRET_KEY (Render -> Environment).')
 
     db.init_app(app)
     login_manager.init_app(app)

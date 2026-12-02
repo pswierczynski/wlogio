@@ -28,6 +28,8 @@ class DevelopmentConfig(Config):
 
 class ProductionConfig(Config):
     DEBUG = False
+    # Na produkcji brak awaryjnej wartości: bez SECRET_KEY aplikacja nie wystartuje (patrz create_app)
+    SECRET_KEY = os.environ.get('SECRET_KEY')
 
 
 config = {

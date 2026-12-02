@@ -32,6 +32,22 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+def detect_image_type(data):
+    """
+    Rozpoznaje format obrazu po zawartości pliku (a nie po nazwie czy nagłówku MIME wysłanym przez klienta).
+    Zwraca (rozszerzenie, content_type) albo None, jeśli to nie jest PNG/JPEG/GIF/WebP.
+    """
+    if data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'png', 'image/png'
+    if data.startswith(b'\xff\xd8\xff'):
+        return 'jpg', 'image/jpeg'
+    if data[:6] in (b'GIF87a', b'GIF89a'):
+        return 'gif', 'image/gif'
+    if data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        return 'webp', 'image/webp'
+    return None
+
+
 def upload_avatar_to_supabase(file_data, user_id, filename, content_type):
     import requests
     supabase_url = os.environ.get('SUPABASE_URL', '').rstrip('/')
@@ -198,9 +214,13 @@ def apply_profile_action(target, is_self):
             flash('Plik jest za duży (max 5MB).', 'error')
             return
 
-        ext = file.filename.rsplit('.', 1)[1].lower()
+        # Format i content-type ustalane po zawartości pliku — nagłówek MIME od klienta jest ignorowany
+        detected = detect_image_type(file_data)
+        if not detected:
+            flash('Plik nie jest prawidłowym obrazem (PNG, JPG, GIF lub WebP).', 'error')
+            return
+        ext, content_type = detected
         filename = f'{target.id}.{ext}'
-        content_type = file.content_type or f'image/{ext}'
 
         url, error = upload_avatar_to_supabase(file_data, target.id, filename, content_type)
 
