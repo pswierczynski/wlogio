@@ -589,7 +589,7 @@ const INIT_NOTES    = {{ user_notes | tojson }};
 
     <!-- EKRAN 2: PIN -->
     <div x-show="screen === 'pin'" x-cloak
-         class="flex-1 flex flex-col items-center justify-center gap-3 p-4 sm:p-8 animate-slide-up">
+         class="flex-1 flex flex-col items-center justify-center gap-3 p-4 pt-16 sm:px-8 lg:pt-8 lg:pb-8 animate-slide-up">
 
       <div class="kiosk-card pin-card">
         <div class="pin-grid">
@@ -676,7 +676,7 @@ const INIT_NOTES    = {{ user_notes | tojson }};
 
     <!-- EKRAN 3: Przyciski czasu pracy -->
     <div x-show="screen === 'clock'" x-cloak
-         class="flex-1 flex flex-col items-center justify-center gap-3 p-4 sm:p-8 animate-slide-up">
+         class="flex-1 flex flex-col items-center justify-center gap-3 p-4 pt-16 sm:px-8 lg:pt-8 lg:pb-8 animate-slide-up">
 
       <div class="kiosk-card clock-card">
         <div class="flex flex-col items-center">

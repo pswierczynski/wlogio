@@ -223,9 +223,9 @@
         <a href="{{ url_for('dashboard.index') }}" class="flex items-center px-5 h-16 min-h-16 shrink-0" aria-label="Wlogio">
             <span class="wlogio-logo h-6" role="img" aria-label="Wlogio"></span>
         </a>
-        <div class="px-3 mb-8 h-8 shrink-0">  {# stała wysokość: menu nie przeskakuje, gdy przycisku brak #}
+        <div class="px-3 mb-6 h-10 shrink-0">  {# stała wysokość: menu nie przeskakuje, gdy przycisku brak #}
             {% if nav_effective_user and emp_can_add %}
-            <a href="{{ url_for('entries.add') }}" class="btn btn-primary btn-sm w-full gap-1">
+            <a href="{{ url_for('entries.add') }}" class="btn btn-primary w-full h-10 min-h-10 gap-1">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
                 </svg>
