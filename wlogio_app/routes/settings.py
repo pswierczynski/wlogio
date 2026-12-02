@@ -342,7 +342,9 @@ def month_config(year, month):
 
             # Nowe pola rozszerzonej konfiguracji
             config.billing_start_day  = int(request.form.get('billing_start_day', 23))
-            config.billing_end_day    = int(request.form.get('billing_end_day', 22))
+            config.billing_end_eom    = request.form.get('billing_end_eom') == '1'
+            # „Do końca miesiąca”: pole dnia jest wyłączone (nie jest wysyłane), zapisujemy 31
+            config.billing_end_day    = 31 if config.billing_end_eom else int(request.form.get('billing_end_day', 22))
             config.round_minutes      = int(request.form.get('round_minutes', 15))
             config.overtime_rate      = int(request.form.get('overtime_rate', 100))
             config.offday_rate        = int(request.form.get('offday_rate', 100))
@@ -451,7 +453,7 @@ def working_days_preview():
         year      = int(data.get('year', 0))
         month     = int(data.get('month', 0))
         start_day = int(data.get('start_day', 23))
-        end_day   = int(data.get('end_day', 22))
+        end_day   = 31 if data.get('end_eom') else int(data.get('end_day', 22))
         work_days = data.get('work_days', ['0','1','2','3','4'])
         work_days_ints = [int(d) for d in work_days]
 

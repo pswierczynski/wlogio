@@ -3,6 +3,7 @@ calculator.py - logika obliczeń czasu pracy i wynagrodzenia
 
 Parametry konfiguracji miesiąca (MonthConfig) wpływające na obliczenia:
 - billing_start_day / billing_end_day : zakres okresu rozliczeniowego (default 23/22)
+- billing_end_eom    : dzień końcowy = ostatni dzień miesiąca (end_day zapisany jako 31)
 - round_minutes     : zaokrąglenie godzin (1, 5, 10, 15, 30 — default 15)
 - paid_break_minutes: płatna przerwa odliczana od sumy przerw (default 15)
 - overtime_rate     : % stawki godzinowej za nadgodziny (default 100)
@@ -11,6 +12,7 @@ Parametry konfiguracji miesiąca (MonthConfig) wpływające na obliczenia:
 - hours_per_day     : norma godzinowa dnia roboczego (default 8)
 """
 
+import calendar
 from datetime import datetime, date, timedelta
 from decimal import Decimal
 
@@ -74,6 +76,10 @@ def get_billing_period_dates(billing_year, billing_month, start_day=None, end_da
         prev_month, prev_year = 12, billing_year - 1
     else:
         prev_month, prev_year = billing_month - 1, billing_year
+    # Przycinanie do długości miesiąca: dzień 31 oznacza „do końca miesiąca”
+    # (28/29/30/31), a start 31 w krótszym miesiącu nie powoduje błędu.
+    start_day = min(start_day, calendar.monthrange(prev_year, prev_month)[1])
+    end_day   = min(end_day,   calendar.monthrange(billing_year, billing_month)[1])
     date_from = date(prev_year, prev_month, start_day)
     date_to   = date(billing_year, billing_month, end_day)
     return date_from, date_to

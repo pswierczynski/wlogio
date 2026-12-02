@@ -78,7 +78,7 @@
                 </div>
 
                 <!-- SEKCJA: Okres rozliczeniowy -->
-                <div class="flex flex-col gap-4">
+                <div class="flex flex-col gap-4" x-data="{ endEom: {{ 'true' if last_config and last_config.billing_end_eom else 'false' }} }">
                     <h2 class="font-semibold text-base border-b border-base-200 pb-2">Okres rozliczeniowy</h2>
                     <div class="grid grid-cols-2 gap-4">
                         <div class="form-control">
@@ -91,9 +91,15 @@
                             <label class="label"><span class="label-text font-medium">Do dnia miesiąca</span></label>
                             <input type="number" name="billing_end_day" min="1" max="31" step="1"
                                    value="{{ last_config.billing_end_day if last_config else 22 }}"
+                                   :disabled="endEom"
                                    class="input input-bordered w-full"/>
                         </div>
                     </div>
+                    <label class="flex items-center gap-2 cursor-pointer -mt-1">
+                        <input type="checkbox" name="billing_end_eom" value="1" class="checkbox checkbox-sm"
+                               x-model="endEom">
+                        <span class="text-sm">Do końca miesiąca</span>
+                    </label>
                 </div>
 
                 <!-- SEKCJA: Dni robocze -->

@@ -150,6 +150,7 @@ def get_or_create_month_config(user_id, billing_year, billing_month):
 
         billing_start_day  = _get_config_value(prev_config, 'billing_start_day',  23)
         billing_end_day    = _get_config_value(prev_config, 'billing_end_day',    22)
+        billing_end_eom    = bool(_get_config_value(prev_config, 'billing_end_eom', False))
         round_minutes      = _get_config_value(prev_config, 'round_minutes',      15)
         overtime_rate      = _get_config_value(prev_config, 'overtime_rate',     100)
         work_days          = _get_config_value(prev_config, 'work_days',   '0,1,2,3,4')
@@ -177,6 +178,7 @@ def get_or_create_month_config(user_id, billing_year, billing_month):
             bonus=Decimal('0'),
             billing_start_day=billing_start_day,
             billing_end_day=billing_end_day,
+            billing_end_eom=billing_end_eom,
             round_minutes=round_minutes,
             overtime_rate=overtime_rate,
             work_days=work_days,

@@ -16,6 +16,7 @@
                   x-data="{
                       startDay: {{ config.billing_start_day or 23 }},
                       endDay:   {{ config.billing_end_day or 22 }},
+                      endEom:   {{ 'true' if config.billing_end_eom else 'false' }},
                       hpd:      '{{ config.hours_per_day or 8 }}',
                       workDays: {{ work_days_set | list | tojson | forceescape }},
                       roundMin: {{ config.round_minutes or 15 }},
@@ -36,6 +37,7 @@
                                   month: {{ config.billing_month }},
                                   start_day: this.startDay,
                                   end_day: this.endDay,
+                                  end_eom: this.endEom,
                                   work_days: this.workDays
                               })
                           }).then(r => r.json()).then(d => {
@@ -161,10 +163,16 @@
                             </label>
                             <input type="number" name="billing_end_day" min="1" max="31" step="1"
                                    x-model="endDay"
+                                   :disabled="endEom"
                                    @change="calcExpected()"
                                    class="input input-bordered w-full"/>
                         </div>
                     </div>
+                    <label class="flex items-center gap-2 cursor-pointer -mt-1">
+                        <input type="checkbox" name="billing_end_eom" value="1" class="checkbox checkbox-sm"
+                               x-model="endEom" @change="calcExpected()">
+                        <span class="text-sm">Do końca miesiąca</span>
+                    </label>
                     <p class="text-xs text-base-content/40 -mt-2">
                         Domyślnie: od 23. dnia poprzedniego miesiąca do 22. dnia bieżącego.
                     </p>

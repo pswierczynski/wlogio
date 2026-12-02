@@ -603,7 +603,9 @@ def employee_new():
                 hourly_rate=hourly_rate,
                 bonus=Decimal('0'),
                 billing_start_day=int(request.form.get('billing_start_day', 23)),
-                billing_end_day=int(request.form.get('billing_end_day', 22)),
+                billing_end_eom=request.form.get('billing_end_eom') == '1',
+                billing_end_day=31 if request.form.get('billing_end_eom') == '1'
+                                else int(request.form.get('billing_end_day', 22)),
                 round_minutes=int(request.form.get('round_minutes', 15)),
                 overtime_rate=int(request.form.get('overtime_rate', 100)),
                 work_days=work_days,
