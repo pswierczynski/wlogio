@@ -19,13 +19,11 @@ from wlogio_app.calculator import (
     format_currency,
     _get_config_value,
     _parse_work_days,
-    get_billing_period_dates,
+    resolver_for_user,
     DEFAULT_OVERTIME_RATE,
     DEFAULT_OFFDAY_RATE,
     DEFAULT_SICK_PAY_RATE,
     DEFAULT_HOURS_PER_DAY,
-    DEFAULT_BILLING_START_DAY,
-    DEFAULT_BILLING_END_DAY,
 )
 
 export_bp = Blueprint('export', __name__)
@@ -117,37 +115,19 @@ def entry_salary(entry, month):
     return float(entry.hours_billed) * hourly_rate
 
 
-def _billing_days_for(user_id, year, month):
-    """
-    Zwraca (start_day, end_day) skonfigurowane przez użytkownika dla danego
-    miesiąca rozliczeniowego, albo wartości domyślne (23/22), jeśli dla tego
-    miesiąca nie ma jeszcze zapisanej konfiguracji.
-    """
-    config = MonthConfig.query.filter_by(user_id=user_id, billing_year=year, billing_month=month).first()
-    start_day = _get_config_value(config, 'billing_start_day', DEFAULT_BILLING_START_DAY)
-    end_day   = _get_config_value(config, 'billing_end_day',   DEFAULT_BILLING_END_DAY)
-    return start_day, end_day
-
-
 def resolve_date_range(user_id, range_key, date_from_str, date_to_str):
     today = date.today()
-    if range_key == 'current_year':
-        # Początek roku = pierwszy dzień okresu rozliczeniowego stycznia wg
-        # ustawień użytkownika dla tego miesiąca (domyślnie 23 grudnia
-        # poprzedniego roku), nie kalendarzowy 1 stycznia.
-        start_day, end_day = _billing_days_for(user_id, today.year, 1)
-        start, _ = get_billing_period_dates(today.year, 1, start_day, end_day)
-        return start, today
-    if range_key == 'previous_year':
-        y = today.year - 1
-        start_day, end_day = _billing_days_for(user_id, y, 1)
-        start, _ = get_billing_period_dates(y, 1, start_day, end_day)
-        # Koniec roku = ostatni dzień okresu rozliczeniowego grudnia wg
-        # ustawień użytkownika dla grudnia, żeby nie nachodzić na okres,
-        # który już należy do stycznia następnego roku ("current_year").
-        dec_start_day, dec_end_day = _billing_days_for(user_id, y, 12)
-        _, end = get_billing_period_dates(y, 12, dec_start_day, dec_end_day)
-        return start, end
+    if range_key in ('current_year', 'previous_year'):
+        r = resolver_for_user(user_id)
+        y = today.year if range_key == 'current_year' else today.year - 1
+        # Początek roku = pierwszy dzień okresu rozliczeniowego stycznia, koniec roku (poprzedni rok) =
+        # ostatni dzień okresu grudnia — wg okresów konta, nie kalendarzowo.
+        jan = r.range(y, 1)
+        start = jan[0] if jan else date(y, 1, 1)
+        if range_key == 'current_year':
+            return start, today
+        dec = r.range(y, 12)
+        return start, (dec[1] if dec else date(y, 12, 31))
     if range_key == 'previous_month':
         first_this = date(today.year, today.month, 1)
         last_prev = first_this - timedelta(days=1)

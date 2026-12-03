@@ -55,10 +55,12 @@ def seed_month_holidays(user_id, billing_year, billing_month, config):
     Nie robi commita — robi to wywołujący.
     """
     from wlogio_app.models import WorkEntry
-    from wlogio_app.calculator import get_billing_period_dates
+    from wlogio_app.calculator import get_billing_period_range
 
-    d_from, d_to = get_billing_period_dates(
-        billing_year, billing_month, config.billing_start_day, config.billing_end_day)
+    rng = get_billing_period_range(user_id, billing_year, billing_month, config.billing_start_day)
+    if not rng:
+        return 0
+    d_from, d_to = rng
     work_days = config.work_days_list()
     taken = {e.date for e in WorkEntry.query.filter(
         WorkEntry.user_id == user_id, WorkEntry.date >= d_from, WorkEntry.date <= d_to)}

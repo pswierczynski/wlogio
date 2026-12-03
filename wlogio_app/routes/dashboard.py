@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from wlogio_app import db
+from wlogio_app.periods import MAX_START_DAY
 from wlogio_app.badges import BADGE_ICONS, BADGE_COLORS, BADGE_LABELS
 from wlogio_app.models import User, WorkEntry, MonthConfig, VacationBalance
 from wlogio_app.scope import local_today, get_effective_user, set_viewing_employee, clear_viewing_employee
@@ -26,8 +27,7 @@ from wlogio_app.calculator import (
     DEFAULT_OVERTIME_RATE,
     DEFAULT_OFFDAY_RATE,
     DEFAULT_SICK_PAY_RATE,
-    DEFAULT_BILLING_START_DAY,
-    DEFAULT_BILLING_END_DAY,
+    resolver_for_user,
 )
 
 dashboard_bp = Blueprint('dashboard', __name__)
@@ -103,7 +103,8 @@ def build_months_data(user_id, date_from=None, date_to=None, include_empty_curre
     Zwraca (months_data, current_key).
     """
     today = date.today()
-    current_billing_year, current_billing_month = get_billing_period(today)
+    resolver = resolver_for_user(user_id)
+    current_billing_year, current_billing_month = resolver.key_for(today)
 
     query = WorkEntry.query.filter_by(user_id=user_id)
     if date_from is not None:
@@ -167,20 +168,19 @@ def build_months_data(user_id, date_from=None, date_to=None, include_empty_curre
         offday_rate        = int(_get_config_value(config, 'offday_rate',        DEFAULT_OFFDAY_RATE))
         sick_pay_percent   = float(_get_config_value(config, 'sick_pay_percent', DEFAULT_SICK_PAY_RATE))
         work_days          = _get_config_value(config, 'work_days', None)
-        start_day          = int(_get_config_value(config, 'billing_start_day',  DEFAULT_BILLING_START_DAY))
-        end_day            = int(_get_config_value(config, 'billing_end_day',    DEFAULT_BILLING_END_DAY))
 
         # Liczba dni roboczych z uwzględnieniem nowych ustawień
-        from wlogio_app.calculator import _parse_work_days, get_billing_period_dates
+        from wlogio_app.calculator import _parse_work_days
         work_days_list = _parse_work_days(work_days) if work_days else [0,1,2,3,4]
         from datetime import timedelta
-        period_date_from, period_date_to = get_billing_period_dates(year, month, start_day, end_day)
+        period_range = resolver.range(year, month)
         working_days = 0
-        cur = period_date_from
-        while cur <= period_date_to:
-            if cur.weekday() in work_days_list:
-                working_days += 1
-            cur += timedelta(days=1)
+        if period_range:
+            cur = period_range[0]
+            while cur <= period_range[1]:
+                if cur.weekday() in work_days_list:
+                    working_days += 1
+                cur += timedelta(days=1)
 
         expected_hours = working_days * hours_per_day
 
@@ -607,7 +607,8 @@ def employee_new():
             db.session.flush()  # żeby mieć employee.id
 
             today = date.today()
-            billing_year, billing_month = get_billing_period(today)
+            start_day = max(1, min(int(request.form.get('billing_start_day', 1)), MAX_START_DAY))
+            billing_year, billing_month = get_billing_period(today, start_day)
 
             hourly_rate = Decimal(request.form.get('hourly_rate', '0').replace(',', '.'))
             work_days_selected = request.form.getlist('work_days')
@@ -619,10 +620,7 @@ def employee_new():
                 billing_month=billing_month,
                 hourly_rate=hourly_rate,
                 bonus=Decimal('0'),
-                billing_start_day=int(request.form.get('billing_start_day', 23)),
-                billing_end_eom=request.form.get('billing_end_eom') == '1',
-                billing_end_day=31 if request.form.get('billing_end_eom') == '1'
-                                else int(request.form.get('billing_end_day', 22)),
+                billing_start_day=start_day,
                 round_minutes=int(request.form.get('round_minutes', 15)),
                 overtime_rate=int(request.form.get('overtime_rate', 100)),
                 work_days=work_days,
@@ -632,7 +630,7 @@ def employee_new():
             )
             working_days = get_working_days_in_billing_period(
                 billing_year, billing_month,
-                start_day=config.billing_start_day, end_day=config.billing_end_day,
+                start_day=config.billing_start_day,
                 work_days=[int(d) for d in work_days.split(',')],
             )
             config.expected_hours = Decimal(str(float(hours_per_day) * working_days))

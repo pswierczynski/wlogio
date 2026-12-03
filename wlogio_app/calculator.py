@@ -2,8 +2,7 @@
 calculator.py - logika obliczeń czasu pracy i wynagrodzenia
 
 Parametry konfiguracji miesiąca (MonthConfig) wpływające na obliczenia:
-- billing_start_day / billing_end_day : zakres okresu rozliczeniowego (default 23/22)
-- billing_end_eom    : dzień końcowy = ostatni dzień miesiąca (end_day zapisany jako 31)
+- billing_start_day : pierwszy dzień okresu rozliczeniowego (default 1); koniec jest wyliczany (patrz periods.py)
 - round_minutes     : zaokrąglenie godzin (1, 5, 10, 15, 30 — default 15)
 - paid_break_minutes: płatna przerwa odliczana od sumy przerw (default 15)
 - overtime_rate     : % stawki godzinowej za nadgodziny (default 100)
@@ -12,15 +11,15 @@ Parametry konfiguracji miesiąca (MonthConfig) wpływające na obliczenia:
 - hours_per_day     : norma godzinowa dnia roboczego (default 8)
 """
 
-import calendar
 from datetime import datetime, date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
+
+from wlogio_app.periods import PeriodResolver, DEFAULT_START_DAY
 
 BREAK_MINUTES = 15
 ROUND_TO = Decimal('0.25')
 
-DEFAULT_BILLING_START_DAY  = 23
-DEFAULT_BILLING_END_DAY    = 22
+DEFAULT_BILLING_START_DAY  = DEFAULT_START_DAY
 DEFAULT_ROUND_MINUTES      = 15
 DEFAULT_PAID_BREAK_MINUTES = 15
 DEFAULT_OVERTIME_RATE      = 100
@@ -58,60 +57,82 @@ def _get_config_value(config, attr, default):
 
 
 def get_billing_period(entry_date, start_day=None):
-    if start_day is None:
-        start_day = DEFAULT_BILLING_START_DAY
-    if entry_date.day >= start_day:
-        if entry_date.month == 12:
-            return entry_date.year + 1, 1
-        return entry_date.year, entry_date.month + 1
-    return entry_date.year, entry_date.month
+    """
+    Klucz (rok, miesiąc) okresu rozliczeniowego dla daty przy stałym pierwszym dniu okresu
+    (bez konfiguracji konta). Dla konkretnego konta używaj billing_key_for_date(user_id, data),
+    które uwzględnia ustawienia miesięcy i zmiany okresu w czasie.
+    """
+    default = DEFAULT_BILLING_START_DAY if start_day is None else start_day
+    return PeriodResolver({}, default=default).key_for(entry_date)
 
 
-def get_billing_period_dates(billing_year, billing_month, start_day=None, end_day=None):
-    if start_day is None:
-        start_day = DEFAULT_BILLING_START_DAY
-    if end_day is None:
-        end_day = DEFAULT_BILLING_END_DAY
-    if billing_month == 1:
-        prev_month, prev_year = 12, billing_year - 1
+def get_billing_period_dates(billing_year, billing_month, start_day=None):
+    """Zakres dat (od, do) okresu przy stałym pierwszym dniu (dzień końcowy jest wyliczany)."""
+    default = DEFAULT_BILLING_START_DAY if start_day is None else start_day
+    r = PeriodResolver({}, default=default).range(billing_year, billing_month)
+    return r
+
+
+def resolver_for_user(user_id, overrides=None):
+    """PeriodResolver zbudowany z pierwszych dni zapisanych w ustawieniach miesięcy konta.
+    overrides: {(rok, miesiąc): pierwszy_dzień} — wartości jeszcze niezapisane (np. nowy miesiąc)."""
+    from wlogio_app.models import MonthConfig
+    rows = (MonthConfig.query.with_entities(
+                MonthConfig.billing_year, MonthConfig.billing_month, MonthConfig.billing_start_day)
+            .filter_by(user_id=user_id).all()) if user_id else []
+    return PeriodResolver({(y, m): sd for y, m, sd in rows if sd}, overrides)
+
+
+def billing_key_for_date(user_id, entry_date):
+    """Okres rozliczeniowy (rok, miesiąc), do którego należy data wpisu danego konta."""
+    return resolver_for_user(user_id).key_for(entry_date)
+
+
+def get_billing_period_range(user_id, billing_year, billing_month, start_day=None):
+    """Zakres dat (od, do) okresu konta; start_day nadpisuje wartość z ustawień (podgląd/nowy miesiąc)."""
+    overrides = {(billing_year, billing_month): start_day} if start_day is not None else None
+    return resolver_for_user(user_id, overrides).range(billing_year, billing_month)
+
+
+def latest_config_before(user_id, billing_year, billing_month):
+    """Ostatnia konfiguracja miesiąca wcześniejsza niż dany okres (źródło kopiowania ustawień)."""
+    from wlogio_app.models import MonthConfig
+    return (MonthConfig.query.filter_by(user_id=user_id)
+            .filter((MonthConfig.billing_year < billing_year) |
+                    ((MonthConfig.billing_year == billing_year) & (MonthConfig.billing_month < billing_month)))
+            .order_by(MonthConfig.billing_year.desc(), MonthConfig.billing_month.desc())
+            .first())
+
+
+def _count_working_days(date_range, work_days):
+    if not date_range:
+        return 0
+    work_days_list = _parse_work_days(work_days) if work_days is not None else DEFAULT_WORK_DAYS[:]
+    date_from, date_to = date_range
+    n, cur = 0, date_from
+    while cur <= date_to:
+        if cur.weekday() in work_days_list:
+            n += 1
+        cur += timedelta(days=1)
+    return n
+
+
+def get_working_days_in_billing_period(billing_year, billing_month, start_day=None,
+                                        work_days=None, user_id=None):
+    """Liczba dni roboczych okresu. Z user_id okres uwzględnia sąsiednie okresy konta."""
+    if user_id:
+        rng = get_billing_period_range(user_id, billing_year, billing_month, start_day)
     else:
-        prev_month, prev_year = billing_month - 1, billing_year
-    # Przycinanie do długości miesiąca: dzień 31 oznacza „do końca miesiąca”
-    # (28/29/30/31), a start 31 w krótszym miesiącu nie powoduje błędu.
-    start_day = min(start_day, calendar.monthrange(prev_year, prev_month)[1])
-    end_day   = min(end_day,   calendar.monthrange(billing_year, billing_month)[1])
-    date_from = date(prev_year, prev_month, start_day)
-    date_to   = date(billing_year, billing_month, end_day)
-    return date_from, date_to
-
-
-def get_working_days_in_billing_period(billing_year, billing_month,
-                                        start_day=None, end_day=None,
-                                        work_days=None):
-    if start_day is None:
-        start_day = DEFAULT_BILLING_START_DAY
-    if end_day is None:
-        end_day = DEFAULT_BILLING_END_DAY
-    work_days_list = _parse_work_days(work_days) if work_days is not None \
-                     else DEFAULT_WORK_DAYS[:]
-    date_from, date_to = get_billing_period_dates(
-        billing_year, billing_month, start_day, end_day
-    )
-    working_days = 0
-    current = date_from
-    while current <= date_to:
-        if current.weekday() in work_days_list:
-            working_days += 1
-        current += timedelta(days=1)
-    return working_days
+        rng = get_billing_period_dates(billing_year, billing_month, start_day)
+    return _count_working_days(rng, work_days)
 
 
 def get_working_days_in_billing_period_from_config(billing_year, billing_month, config=None):
     start_day = _get_config_value(config, 'billing_start_day', DEFAULT_BILLING_START_DAY)
-    end_day   = _get_config_value(config, 'billing_end_day',   DEFAULT_BILLING_END_DAY)
     work_days = _get_config_value(config, 'work_days',         None)
+    user_id   = getattr(config, 'user_id', None)
     return get_working_days_in_billing_period(
-        billing_year, billing_month, start_day, end_day, work_days
+        billing_year, billing_month, start_day, work_days, user_id=user_id
     )
 
 

@@ -14,7 +14,7 @@ from wlogio_app.scope import (
 )
 from flask_login import current_user
 from wlogio_app.calculator import (
-    calculate_hours, get_billing_period,
+    calculate_hours, billing_key_for_date, latest_config_before, resolver_for_user,
     get_next_vacation_number, get_next_remote_number,
     get_or_create_vacation_balance, calculate_vacation_used,
     parse_breaks, format_breaks,
@@ -47,6 +47,26 @@ ENTRY_TYPES = {
 }
 
 
+def rekey_user_entries(user_id, commit=True):
+    """
+    Przypisuje wpisy konta do okresów rozliczeniowych wg aktualnych ustawień (pierwsze dni okresów).
+    Wywoływane po zmianie pierwszego dnia okresu oraz przez skrypt migracyjny. Okres, do którego trafia
+    wpis, dostaje konfigurację (kopiowaną z poprzedniego), jeśli jej jeszcze nie ma.
+    Zwraca liczbę przeniesionych wpisów.
+    """
+    resolver = resolver_for_user(user_id)
+    moved = 0
+    for entry in WorkEntry.query.filter_by(user_id=user_id).order_by(WorkEntry.date).all():
+        key = resolver.key_for(entry.date)
+        if key != (entry.billing_year, entry.billing_month):
+            get_or_create_month_config(user_id, key[0], key[1])
+            entry.billing_year, entry.billing_month = key
+            moved += 1
+    if commit:
+        db.session.commit()
+    return moved
+
+
 def get_or_create_month_config(user_id, billing_year, billing_month):
     config = MonthConfig.query.filter_by(
         user_id=user_id,
@@ -55,22 +75,12 @@ def get_or_create_month_config(user_id, billing_year, billing_month):
     ).first()
 
     if not config:
-        prev_month = billing_month - 1
-        prev_year = billing_year
-        if prev_month == 0:
-            prev_month = 12
-            prev_year -= 1
-
-        prev_config = MonthConfig.query.filter_by(
-            user_id=user_id,
-            billing_year=prev_year,
-            billing_month=prev_month
-        ).first()
+        # Ustawienia kopiujemy z ostatniego wcześniejszego miesiąca (nie tylko bezpośrednio
+        # poprzedniego); pierwszy miesiąc konta zaczyna z wartościami domyślnymi.
+        prev_config = latest_config_before(user_id, billing_year, billing_month)
 
         # Pobierz ustawienia z poprzedniego miesiąca lub wartości domyślne
-        billing_start_day  = _get_config_value(prev_config, 'billing_start_day',  23)
-        billing_end_day    = _get_config_value(prev_config, 'billing_end_day',    22)
-        billing_end_eom    = bool(_get_config_value(prev_config, 'billing_end_eom', False))
+        billing_start_day  = _get_config_value(prev_config, 'billing_start_day',  1)
         round_minutes      = _get_config_value(prev_config, 'round_minutes',      15)
         overtime_rate      = _get_config_value(prev_config, 'overtime_rate',     100)
         work_days          = _get_config_value(prev_config, 'work_days',   '0,1,2,3,4')
@@ -97,8 +107,6 @@ def get_or_create_month_config(user_id, billing_year, billing_month):
             expected_hours=Decimal(str(expected_hours)),
             bonus=Decimal('0'),
             billing_start_day=billing_start_day,
-            billing_end_day=billing_end_day,
-            billing_end_eom=billing_end_eom,
             round_minutes=round_minutes,
             overtime_rate=overtime_rate,
             work_days=work_days,
@@ -175,7 +183,7 @@ def add():
                 flash(err, 'error')
                 return redirect(url_for('entries.add'))
 
-        billing_year, billing_month = get_billing_period(entry_date)
+        billing_year, billing_month = billing_key_for_date(target.id, entry_date)
         month_cfg = get_or_create_month_config(target.id, billing_year, billing_month)
         first_in_month = month_is_empty(target.id, billing_year, billing_month)
 
@@ -439,7 +447,7 @@ def add_range():
         else:
             entry_type = 'unpaid'
 
-        billing_year, billing_month = get_billing_period(entry_date)
+        billing_year, billing_month = billing_key_for_date(target.id, entry_date)
         month_cfg = get_or_create_month_config(target.id, billing_year, billing_month)
         if (billing_year, billing_month) not in new_months and \
                 month_is_empty(target.id, billing_year, billing_month):
@@ -811,8 +819,8 @@ def _fill_work_entry(entry, form):
 
     if time_start and time_end:
         # Pobierz parametry z config miesiąca jeśli istnieje
-        from wlogio_app.calculator import get_billing_period as _gbp
-        billing_year, billing_month = _gbp(entry.date) if entry.date else (None, None)
+        from wlogio_app.calculator import billing_key_for_date as _bkd
+        billing_year, billing_month = _bkd(entry.user_id, entry.date) if entry.date and entry.user_id else (None, None)
         month_config = None
         if billing_year and entry.user_id:
             month_config = MonthConfig.query.filter_by(

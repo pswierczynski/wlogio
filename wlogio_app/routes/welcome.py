@@ -29,7 +29,7 @@ from wlogio_app import db
 from wlogio_app.holidays import seed_month_holidays, month_is_empty
 from wlogio_app.models import User, WorkEntry, MonthConfig, Team, TeamMember, TeamInvite, TEAM_MAX_MEMBERS
 from wlogio_app.calculator import (
-    get_billing_period, parse_breaks, format_breaks,
+    billing_key_for_date, latest_config_before, parse_breaks, format_breaks,
     get_working_days_in_billing_period_from_config,
     calculate_hours,
     _get_config_value,
@@ -144,21 +144,11 @@ def get_or_create_month_config(user_id, billing_year, billing_month):
     ).first()
 
     if not config:
-        prev_month = billing_month - 1
-        prev_year = billing_year
-        if prev_month == 0:
-            prev_month = 12
-            prev_year -= 1
+        # Ustawienia kopiujemy z ostatniego wcześniejszego miesiąca (nie tylko bezpośrednio
+        # poprzedniego); pierwszy miesiąc konta zaczyna z wartościami domyślnymi.
+        prev_config = latest_config_before(user_id, billing_year, billing_month)
 
-        prev_config = MonthConfig.query.filter_by(
-            user_id=user_id,
-            billing_year=prev_year,
-            billing_month=prev_month
-        ).first()
-
-        billing_start_day  = _get_config_value(prev_config, 'billing_start_day',  23)
-        billing_end_day    = _get_config_value(prev_config, 'billing_end_day',    22)
-        billing_end_eom    = bool(_get_config_value(prev_config, 'billing_end_eom', False))
+        billing_start_day  = _get_config_value(prev_config, 'billing_start_day',  1)
         round_minutes      = _get_config_value(prev_config, 'round_minutes',      15)
         overtime_rate      = _get_config_value(prev_config, 'overtime_rate',     100)
         work_days          = _get_config_value(prev_config, 'work_days',   '0,1,2,3,4')
@@ -185,8 +175,6 @@ def get_or_create_month_config(user_id, billing_year, billing_month):
             expected_hours=Decimal(str(expected_hours)),
             bonus=Decimal('0'),
             billing_start_day=billing_start_day,
-            billing_end_day=billing_end_day,
-            billing_end_eom=billing_end_eom,
             round_minutes=round_minutes,
             overtime_rate=overtime_rate,
             work_days=work_days,
@@ -687,7 +675,7 @@ def clock():
         if entry and entry.time_start:
             return jsonify({'ok': False, 'error': 'Już zarejestrowano przyjście'}), 400
         if not entry:
-            by, bm = get_billing_period(today)
+            by, bm = billing_key_for_date(user_id, today)
             month_cfg = get_or_create_month_config(user_id, by, bm)
             first_in_month = month_is_empty(user_id, by, bm)
             entry = WorkEntry(

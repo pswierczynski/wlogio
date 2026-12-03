@@ -309,11 +309,8 @@ class MonthConfig(db.Model):
 
     # Ustawienia okresu rozliczeniowego
     # Domyślnie: od 23. dnia poprzedniego miesiąca do 22. dnia bieżącego
-    billing_start_day = db.Column(db.Integer, nullable=False, default=23)
-    billing_end_day   = db.Column(db.Integer, nullable=False, default=22)
-    # „Do końca miesiąca”: dzień końcowy = ostatni dzień miesiąca (28/29/30/31).
-    # Gdy True, billing_end_day jest zapisany jako 31 i przycinany do długości miesiąca.
-    billing_end_eom   = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    # Pierwszy dzień okresu rozliczeniowego (1-28); koniec okresu jest wyliczany (patrz periods.py).
+    billing_start_day = db.Column(db.Integer, nullable=False, default=1)
 
     # Zaokrąglanie godzin pracy: 1, 5, 10, 15 lub 30 minut
     round_minutes = db.Column(db.Integer, nullable=False, default=15)

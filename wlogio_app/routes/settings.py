@@ -6,13 +6,14 @@ from decimal import Decimal
 
 from wlogio_app import db
 from wlogio_app.models import MonthConfig, MonthDeduction, VacationBalance, User, HIDEABLE_TYPES
+from wlogio_app.periods import MAX_START_DAY
 from wlogio_app.scope import get_effective_user, require_effective_user
 from wlogio_app.calculator import (
-    get_billing_period,
+    resolver_for_user,
     get_working_days_in_billing_period_from_config,
     get_or_create_vacation_balance,
     _get_config_value,
-    DEFAULT_BILLING_START_DAY, DEFAULT_BILLING_END_DAY,
+    DEFAULT_BILLING_START_DAY, get_billing_period_range, get_billing_period_dates,
     DEFAULT_ROUND_MINUTES, DEFAULT_OVERTIME_RATE,
     DEFAULT_OFFDAY_RATE, DEFAULT_HOURS_PER_DAY,
     DEFAULT_PAID_BREAK_MINUTES,
@@ -128,7 +129,7 @@ def index():
         .all()
     )
     balance = get_or_create_vacation_balance(current_user.id, db.session)
-    current_year = get_billing_period(date.today())[0]
+    current_year = resolver_for_user(current_user.id).key_for(date.today())[0]
     return render_template('settings/index.html', configs=configs, balance=balance,
                            current_year=current_year,
                            MONTH_NAMES=MONTH_NAMES, company_placeholder=False,
@@ -345,10 +346,11 @@ def month_config(year, month):
             config.notes = request.form.get('notes', '').strip() or None
 
             # Nowe pola rozszerzonej konfiguracji
-            config.billing_start_day  = int(request.form.get('billing_start_day', 23))
-            config.billing_end_eom    = request.form.get('billing_end_eom') == '1'
-            # „Do końca miesiąca”: pole dnia jest wyłączone (nie jest wysyłane), zapisujemy 31
-            config.billing_end_day    = 31 if config.billing_end_eom else int(request.form.get('billing_end_day', 22))
+            start_day = int(request.form.get('billing_start_day', 1))
+            if not 1 <= start_day <= MAX_START_DAY:
+                raise ValueError(f'Pierwszy dzień okresu rozliczeniowego musi mieścić się w zakresie 1–{MAX_START_DAY}.')
+            old_start_day = config.billing_start_day
+            config.billing_start_day  = start_day
             config.round_minutes      = int(request.form.get('round_minutes', 15))
             config.overtime_rate      = int(request.form.get('overtime_rate', 100))
             config.offday_rate        = int(request.form.get('offday_rate', 100))
@@ -404,6 +406,10 @@ def month_config(year, month):
             config.deductions = new_deductions
 
             db.session.commit()
+            if start_day != old_start_day:
+                # zmiana pierwszego dnia przesuwa granice okresów — dni trafiają do właściwych okresów
+                from wlogio_app.routes.entries import rekey_user_entries
+                rekey_user_entries(config.user_id)
             flash('Konfiguracja miesiąca zapisana.', 'success')
             return redirect(url_for('dashboard.index'))
         except Exception as e:
@@ -417,8 +423,10 @@ def month_config(year, month):
     # Aktualna lista dni roboczych jako zbiór stringów dla checkboxów
     work_days_set = set(str(d) for d in config.work_days_list()) if config.work_days else {'0','1','2','3','4'}
 
+    rng = get_billing_period_range(config.user_id, year, month, config.billing_start_day)
+    period_text = f"{rng[0].strftime('%d.%m.%Y')} – {rng[1].strftime('%d.%m.%Y')}" if rng else '—'
     return render_template('settings/month_config.html',
-                           config=config,
+                           config=config, period_text=period_text,
                            expected_hours=expected_hours,
                            working_days=working_days,
                            work_days_set=work_days_set,
@@ -479,17 +487,18 @@ def working_days_preview():
     try:
         year      = int(data.get('year', 0))
         month     = int(data.get('month', 0))
-        start_day = int(data.get('start_day', 23))
-        end_day   = 31 if data.get('end_eom') else int(data.get('end_day', 22))
+        start_day = max(1, min(int(data.get('start_day', 1)), MAX_START_DAY))
         work_days = data.get('work_days', ['0','1','2','3','4'])
         work_days_ints = [int(d) for d in work_days]
 
+        target, _resp = require_effective_user()
+        uid = target.id if target else None
+        rng = get_billing_period_range(uid, year, month, start_day) if uid \
+            else get_billing_period_dates(year, month, start_day)
         working_days = get_working_days_in_billing_period(
-            year, month,
-            start_day=start_day,
-            end_day=end_day,
-            work_days=work_days_ints,
-        )
-        return jsonify({'ok': True, 'working_days': working_days})
+            year, month, start_day=start_day, work_days=work_days_ints, user_id=uid)
+        return jsonify({'ok': True, 'working_days': working_days,
+                        'date_from': rng[0].strftime('%d.%m.%Y') if rng else None,
+                        'date_to': rng[1].strftime('%d.%m.%Y') if rng else None})
     except Exception as e:
         return jsonify({'ok': False, 'error': str(e)}), 400

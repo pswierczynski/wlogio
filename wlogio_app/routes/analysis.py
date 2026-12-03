@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from flask import Blueprint, render_template, abort
 from flask_login import login_required, current_user
 
-from wlogio_app.calculator import get_billing_period_dates, _parse_work_days
+from wlogio_app.calculator import get_billing_period_dates, get_billing_period_range, _parse_work_days
 from wlogio_app.holidays import polish_holidays
 from wlogio_app.routes.dashboard import build_months_data, get_company_employees
 
@@ -31,8 +31,11 @@ def _current_month_complete(month):
     """
     cfg = month['config']
     start = cfg.billing_start_day if cfg and cfg.billing_start_day else None
-    end = cfg.billing_end_day if cfg and cfg.billing_end_day else None
-    d_from, d_to = get_billing_period_dates(month['year'], month['month'], start, end)
+    rng = get_billing_period_range(cfg.user_id if cfg else None, month['year'], month['month'], start) \
+        if cfg else get_billing_period_dates(month['year'], month['month'])
+    if not rng:
+        return False
+    d_from, d_to = rng
     work_days = _parse_work_days(cfg.work_days) if cfg and cfg.work_days else [0, 1, 2, 3, 4]
     holidays = set(polish_holidays(d_from.year)) | set(polish_holidays(d_to.year))
 
