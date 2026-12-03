@@ -84,7 +84,7 @@
 <div x-data='dashPanel({{ current_year }}, "{{ current_month_key }}", {{ mid.d | tojson }})'>
 
     {# Pasek zaznaczania (jak w Gmailu): kwadrat zaznacza wszystkie dni rozwiniętego miesiąca #}
-    <div x-show="ids.length" x-cloak class="flex items-center gap-4 h-9 mb-2" style="padding-left: 21px;">
+    <div x-show="ids.length" x-cloak class="dash-selbar flex items-center gap-4 h-9 mb-2">
         <input type="checkbox" class="dash-check" aria-label="Zaznacz wszystkie dni miesiąca"
                :checked="allSel" x-effect="$el.indeterminate = someSel" @change="toggleAll()">
         <span class="text-sm text-base-content/60 -ml-1 select-none cursor-pointer" @click="toggleAll()">Zaznacz wszystko</span>

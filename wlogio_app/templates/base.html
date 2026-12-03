@@ -17,6 +17,9 @@
             .drawer-content-bg { background-color: oklch(var(--b1)); }
             .content-corner { border-top-left-radius: var(--rounded-box, 1rem); }
         }
+        /* Pola liczbowe bez strzałek góra-dół */
+        input[type=number]{-moz-appearance:textfield;appearance:textfield}
+        input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
         .wlogio-logo{display:inline-block;aspect-ratio:1267.0/375.7;background:currentColor;
             -webkit-mask:url("{{ url_for('static', filename='img/wlogio-logo.svg') }}") left center/contain no-repeat;
             mask:url("{{ url_for('static', filename='img/wlogio-logo.svg') }}") left center/contain no-repeat;}
@@ -101,7 +104,13 @@
         .dash-table { --dg: clamp(20px, 6.8vw, 87px); }
         .col-type { width: 1%; min-width: 0; white-space: nowrap; padding-right: 0; }
         .col-date { width: 1%; min-width: 0; white-space: nowrap; padding-left: calc(var(--dg) - 3.65px); padding-right: calc(var(--dg) - 14.35px); }
-        .dash-table th:first-child, .dash-table td:first-child { padding-left: 21px; }
+        /* Lewa krawędź kwadratu zaznaczenia = lewa krawędź treści podsumowania miesiąca (komórka: 12 px, od sm: 20 px) */
+        .dash-table th:first-child, .dash-table td:first-child { padding-left: 12px; }
+        .dash-selbar { padding-left: 12px; }
+        @media (min-width: 640px) {
+            .dash-table th:first-child, .dash-table td:first-child { padding-left: 20px; }
+            .dash-selbar { padding-left: 20px; }
+        }
         .dash-table th:last-child, .dash-table td:last-child { padding-right: 21px; }
         .col-check { width: 1%; padding-right: 0; }
         .entry-link { cursor: pointer; }

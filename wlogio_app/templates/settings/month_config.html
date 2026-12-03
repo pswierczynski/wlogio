@@ -112,7 +112,7 @@
                                class="input input-bordered w-full"/>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div class="form-control">
                             <label class="label">
                                 <span class="label-text font-medium">Stawka nadgodzin (%)</span>
@@ -170,7 +170,12 @@
                                 <button type="button" class="btn btn-ghost btn-square disabled:!bg-transparent disabled:!border-transparent disabled:opacity-30" @click="moveDeduction(i, 1)"
                                         :disabled="i === deductions.length - 1" aria-label="W dół">↓</button>
                                 <button type="button" class="btn btn-ghost btn-square text-error"
-                                        @click="deductions.splice(i, 1)" aria-label="Usuń potrącenie">✕</button>
+                                        @click="deductions.splice(i, 1)" aria-label="Usuń potrącenie">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                    </svg>
+                                </button>
                             </div>
                         </div>
                     </template>
@@ -201,8 +206,7 @@
                     <p class="text-sm">Okres: <span class="font-semibold" x-text="periodText"></span></p>
                     <p class="text-xs text-base-content/40 -mt-2">
                         Ostatni dzień wylicza się automatycznie: okres kończy się dzień przed pierwszym dniem
-                        kolejnego okresu (przy pierwszym dniu 1 — ostatniego dnia miesiąca). Nazwę okresu
-                        ustala miesiąc, na który przypada więcej jego dni (przy remisie — miesiąc rozpoczęcia).
+                        kolejnego okresu (przy pierwszym dniu 1 — ostatniego dnia miesiąca).
                     </p>
                 </div>
 
@@ -238,7 +242,7 @@
                 <div class="flex flex-col gap-4">
                     <h2 class="font-semibold text-base border-b border-base-200 pb-2">Czas pracy</h2>
 
-                    <div class="grid grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div class="form-control">
                             <label class="label">
                                 <span class="label-text font-medium">Godziny robocze w dniu</span>
@@ -283,13 +287,13 @@
                     </div>
 
                     <!-- Podgląd godzin roboczych -->
-                    <div class="alert py-2 bg-base-200 border-base-300 text-sm flex flex-row items-center gap-2">
+                    <div class="alert py-2 bg-base-200 border-base-300 text-sm flex flex-row items-center gap-3 text-left">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 text-base-content/50"
                              fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                   d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
-                        <span class="text-base-content/60">
+                        <span class="text-base-content/60 text-left">
                             Godziny robocze w miesiącu:
                             <strong x-text="workingDaysCount + ' dni × ' + hpd + 'h = ' + (workingDaysCount * parseFloat(hpd || 8)).toFixed(1) + 'h'"></strong>
                         </span>
