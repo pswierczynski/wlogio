@@ -341,6 +341,12 @@ class MonthConfig(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
+    # Potrącenia z wynagrodzenia — kolejność ma znaczenie (potrącenie procentowe liczy się
+    # od kwoty pomniejszonej o wszystkie potrącenia znajdujące się wyżej na liście).
+    deductions = db.relationship(
+        'MonthDeduction', backref='config', cascade='all, delete-orphan',
+        order_by='MonthDeduction.position, MonthDeduction.id', lazy='select')
+
     __table_args__ = (
         db.UniqueConstraint('user_id', 'billing_year', 'billing_month',
                             name='uq_user_billing_period'),
@@ -354,6 +360,28 @@ class MonthConfig(db.Model):
             return [int(d.strip()) for d in self.work_days.split(',') if d.strip()]
         except ValueError:
             return [0, 1, 2, 3, 4]
+
+    def copy_deductions_from(self, other):
+        """Kopiuje potrącenia z innego miesiąca (nowy miesiąc dziedziczy je po poprzednim)."""
+        if other is None:
+            return
+        for d in other.deductions:
+            self.deductions.append(MonthDeduction(
+                position=d.position, name=d.name, kind=d.kind, value=d.value))
+
+
+class MonthDeduction(db.Model):
+    """Potrącenie z miesięcznego wynagrodzenia: stałe (kwota) lub procentowe."""
+    __tablename__ = 'month_deductions'
+
+    id = db.Column(db.Integer, primary_key=True)
+    month_config_id = db.Column(
+        db.Integer, db.ForeignKey('month_configs.id', ondelete='CASCADE'),
+        nullable=False, index=True)
+    position = db.Column(db.Integer, nullable=False, default=0)
+    name = db.Column(db.String(100), nullable=False)
+    kind = db.Column(db.String(10), nullable=False, default='fixed')   # 'fixed' | 'percent'
+    value = db.Column(db.Numeric(10, 2), nullable=False, default=0)
 
 
 class VacationBalance(db.Model):

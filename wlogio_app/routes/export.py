@@ -198,7 +198,9 @@ def generate_csv(months_data, hide_amounts=False):
             writer.writerow(['Wynagrodzenie', format_currency(s['actual_salary'])])
             if s.get('bonus'):
                 writer.writerow(['Premia', format_currency(s['bonus'])])
-            writer.writerow(['Razem', format_currency(s['total_with_bonus'])])
+            if s.get('deductions_total'):
+                writer.writerow(['Potrącenia', '-' + format_currency(s['deductions_total'])])
+            writer.writerow(['Razem', format_currency(s['net_salary'])])
             writer.writerow(['Stawka', f"{month['hourly_rate_display']} PLN/h"])
         writer.writerow([])
         writer.writerow([])
@@ -277,8 +279,12 @@ def generate_xlsx(months_data, hide_amounts=False):
                 ws.cell(row=row, column=1, value='Premia')
                 ws.cell(row=row, column=2, value=round(s['bonus'], 2)).number_format = '#,##0.00 "zł"'
                 row += 1
+            if s.get('deductions_total'):
+                ws.cell(row=row, column=1, value='Potrącenia')
+                ws.cell(row=row, column=2, value=-round(s['deductions_total'], 2)).number_format = '#,##0.00 "zł"'
+                row += 1
             ws.cell(row=row, column=1, value='Razem').font = bold
-            razem_cell = ws.cell(row=row, column=2, value=round(s['total_with_bonus'], 2))
+            razem_cell = ws.cell(row=row, column=2, value=round(s['net_salary'], 2))
             razem_cell.font = bold
             razem_cell.number_format = '#,##0.00 "zł"'
             row += 1
@@ -382,7 +388,9 @@ def generate_pdf(months_data, user, hide_amounts=False):
             summary_rows.append(['Wynagrodzenie', format_currency(s['actual_salary'])])
             if s.get('bonus'):
                 summary_rows.append(['Premia', format_currency(s['bonus'])])
-            summary_rows.append(['Razem', format_currency(s['total_with_bonus'])])
+            if s.get('deductions_total'):
+                summary_rows.append(['Potrącenia', '-' + format_currency(s['deductions_total'])])
+            summary_rows.append(['Razem', format_currency(s['net_salary'])])
             summary_rows.append(['Stawka', f"{month['hourly_rate_display']} PLN/h"])
         # wiersz „Razem" (pogrubiony, z linią) tylko gdy kwoty są widoczne
         razem_row_index = next((i for i, r_ in enumerate(summary_rows) if r_[0] == 'Razem'), None)

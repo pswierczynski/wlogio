@@ -124,7 +124,7 @@
             {% set yr_months = namespace(v=0) %}
             {% for m in group.months %}
                 {% set yr_h.v = yr_h.v + m.summary.total_hours %}
-                {% set yr_sal.v = yr_sal.v + m.summary.total_with_bonus %}
+                {% set yr_sal.v = yr_sal.v + m.summary.net_salary %}
                 {% if m.summary.total_hours > 0 %}
                     {% set yr_months.v = yr_months.v + 1 %}
                 {% endif %}
@@ -189,13 +189,13 @@
                                 {% endif %}
                                 {% if not hide_amounts %}
                                 <span class="font-semibold text-xs sm:text-sm" style="color:#16C72E;">
-                                    {{ format_currency(month.summary.total_with_bonus) }}
+                                    {{ format_currency(month.summary.net_salary) }}
                                 </span>
                                 {% endif %}
                             </div>
                             {% if not hide_amounts %}
                             <span class="sm:hidden font-semibold text-xs" style="color:#16C72E;">
-                                {{ format_currency(month.summary.total_with_bonus) }}
+                                {{ format_currency(month.summary.net_salary) }}
                             </span>
                             {% endif %}
                             {% endif %}
@@ -407,7 +407,7 @@
                             {% set ot_rate_pct = (month.config.overtime_rate if month.config and month.config.overtime_rate is not none else 100) / 100 %}
                             {% set overtime_amount = month.summary.overtime_hours * month.hourly_rate * (ot_rate_pct if month.summary.overtime_hours > 0 else 1) %}
                             <div class="bg-base-100 px-3 sm:px-5 py-5 sm:py-6">
-                                <div class="grid {{ 'grid-cols-3' if hide_amounts else 'grid-cols-2 sm:grid-cols-5' }} gap-3 sm:gap-4 text-sm">
+                                <div class="grid {{ 'grid-cols-3' if hide_amounts else 'grid-cols-2 sm:grid-cols-6' }} gap-3 sm:gap-4 text-sm">
                                     <div>
                                         <div class="text-xs text-base-content/50 mb-0.5">Przepracowane</div>
                                         <div class="font-semibold text-sm">{{ "%.2f"|format(month.summary.total_hours)|replace('.', ',') }}h</div>
@@ -432,12 +432,19 @@
                                     </div>
                                     {% if not hide_amounts %}
                                     <div>
+                                        <div class="text-xs text-base-content/50 mb-0.5">Potrącenia</div>
+                                        <div class="font-semibold text-sm {% if month.summary.deductions_total > 0 %}text-error{% endif %}">
+                                            {% if month.summary.deductions_total > 0 %}−{% endif %}{{ format_currency(month.summary.deductions_total) }}
+                                        </div>
+                                    </div>
+                                    <div>
                                         <div class="text-xs text-base-content/50 mb-0.5">Wynagrodzenie</div>
                                         <div class="font-bold text-sm" style="color:#16C72E;">
-                                            {{ format_currency(month.summary.actual_salary) }}
-                                            {% if month.summary.bonus > 0 %}
-                                            <span class="block text-xs font-normal" style="color:#16C72Eb3;">(+{{ format_currency(month.summary.bonus) }} premia</span>
-                                            <span class="block text-xs font-normal" style="color:#16C72Eb3;">= {{ format_currency(month.summary.total_with_bonus) }})</span>
+                                            {{ format_currency(month.summary.net_salary) }}
+                                            {% if month.summary.bonus > 0 or month.summary.deductions_total > 0 %}
+                                            <span class="block text-xs font-normal" style="color:#16C72Eb3;">({{ format_currency(month.summary.actual_salary) }}
+                                            {%- if month.summary.bonus > 0 %} + {{ format_currency(month.summary.bonus) }} premia{% endif %}
+                                            {%- if month.summary.deductions_total > 0 %} − {{ format_currency(month.summary.deductions_total) }} potrąceń{% endif %})</span>
                                             {% endif %}
                                         </div>
                                     </div>

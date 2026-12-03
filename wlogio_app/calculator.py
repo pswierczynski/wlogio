@@ -14,7 +14,7 @@ Parametry konfiguracji miesiąca (MonthConfig) wpływające na obliczenia:
 
 import calendar
 from datetime import datetime, date, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 BREAK_MINUTES = 15
 ROUND_TO = Decimal('0.25')
@@ -302,6 +302,36 @@ def calculate_month_summary(entries, hourly_rate, expected_hours, bonus=0,
         'force_majeure_days': force_majeure_days,
         'child_care_days':    child_care_days,
     }
+
+
+def apply_deductions(gross, deductions):
+    """
+    Potrącenia liczone kolejno, od góry listy. Potrącenie stałe odejmuje kwotę,
+    procentowe — procent od kwoty pozostałej po potrąceniach położonych wyżej
+    (późniejsze potrącenia nie wchodzą do jego podstawy). Kwota potrącenia nie może
+    przekroczyć tego, co zostało, więc wynik nigdy nie jest ujemny.
+
+    Przykład: 1000 zł, 10 zł, 15%, 20 zł -> 1000 - 10 = 990; 15% z 990 = 148,50;
+    990 - 148,50 - 20 = 821,50.
+
+    Zwraca {'net', 'total', 'steps': [{'name', 'kind', 'value', 'amount'}]} (floaty).
+    """
+    cent = Decimal('0.01')
+    running = Decimal(str(gross or 0))
+    steps = []
+    for d in (deductions or []):
+        kind = d['kind'] if isinstance(d, dict) else d.kind
+        name = d['name'] if isinstance(d, dict) else d.name
+        value = Decimal(str(d['value'] if isinstance(d, dict) else d.value or 0))
+        if kind == 'percent':
+            amount = (max(running, Decimal('0')) * value / Decimal('100')).quantize(cent, rounding=ROUND_HALF_UP)
+        else:
+            amount = value
+        amount = min(max(amount, Decimal('0')), max(running, Decimal('0')))
+        running -= amount
+        steps.append({'name': name, 'kind': kind, 'value': float(value), 'amount': float(amount)})
+    net = max(running, Decimal('0'))
+    return {'net': float(net), 'total': sum(s['amount'] for s in steps), 'steps': steps}
 
 
 def calculate_vacation_used(user_id, year, db_session):

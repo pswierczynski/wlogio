@@ -106,6 +106,7 @@ def get_or_create_month_config(user_id, billing_year, billing_month):
             hours_per_day=Decimal(str(hours_per_day)),
             paid_break_minutes=paid_break_minutes,
         )
+        config.copy_deductions_from(prev_config)
         db.session.add(config)
         db.session.commit()
 

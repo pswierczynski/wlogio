@@ -4,7 +4,7 @@ from flask_login import login_required, current_user
 from decimal import Decimal
 
 from wlogio_app import db
-from wlogio_app.models import MonthConfig, VacationBalance, User, HIDEABLE_TYPES
+from wlogio_app.models import MonthConfig, MonthDeduction, VacationBalance, User, HIDEABLE_TYPES
 from wlogio_app.scope import get_effective_user, require_effective_user
 from wlogio_app.calculator import (
     get_working_days_in_billing_period_from_config,
@@ -378,6 +378,27 @@ def month_config(year, month):
                     if config.expected_hours and config.expected_hours > 0 else Decimal('0')
                 )
 
+            # Potrącenia — rekordy w kolejności z formularza (kolejność wpływa na wyliczenie)
+            new_deductions = []
+            for name, kind, value in zip(request.form.getlist('ded_name'),
+                                         request.form.getlist('ded_kind'),
+                                         request.form.getlist('ded_value')):
+                name, value = name.strip(), value.replace(',', '.').strip()
+                if not name and not value:
+                    continue   # pusty wiersz — pomijamy
+                if not name:
+                    raise ValueError('Podaj nazwę potrącenia.')
+                if kind not in ('fixed', 'percent'):
+                    raise ValueError('Nieprawidłowy rodzaj potrącenia.')
+                amount = Decimal(value or '0')
+                if amount < 0:
+                    raise ValueError('Potrącenie nie może być ujemne.')
+                if kind == 'percent' and amount > 100:
+                    raise ValueError('Potrącenie procentowe nie może przekraczać 100%.')
+                new_deductions.append(MonthDeduction(
+                    position=len(new_deductions), name=name[:100], kind=kind, value=amount))
+            config.deductions = new_deductions
+
             db.session.commit()
             flash('Konfiguracja miesiąca zapisana.', 'success')
             return redirect(url_for('dashboard.index'))
@@ -397,6 +418,8 @@ def month_config(year, month):
                            expected_hours=expected_hours,
                            working_days=working_days,
                            work_days_set=work_days_set,
+                           deductions=[{'name': d.name, 'kind': d.kind, 'value': str(d.value)}
+                                       for d in config.deductions],
                            MONTH_NAMES=MONTH_NAMES,
                            settings_home=_settings_home())
 

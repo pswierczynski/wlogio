@@ -103,7 +103,7 @@ function analysis() {
     return {
         metric: 'salary',
         get subtitle() {
-            return {salary: 'Wynagrodzenie miesięczne (z premią)',
+            return {salary: 'Wynagrodzenie miesięczne (po potrąceniach)',
                     hours: 'Przepracowane godziny w miesiącu',
                     absence: 'Nieobecności w miesiącu — liczba dni'}[this.metric];
         },

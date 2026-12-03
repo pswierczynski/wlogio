@@ -17,6 +17,14 @@
                       startDay: {{ config.billing_start_day or 23 }},
                       endDay:   {{ config.billing_end_day or 22 }},
                       endEom:   {{ 'true' if config.billing_end_eom else 'false' }},
+                      deductions: {{ deductions | tojson | forceescape }},
+                      addDeduction() { this.deductions.push({name: '', kind: 'fixed', value: ''}); },
+                      moveDeduction(i, d) {
+                          const j = i + d;
+                          if (j < 0 || j >= this.deductions.length) return;
+                          const t = this.deductions.splice(i, 1)[0];
+                          this.deductions.splice(j, 0, t);
+                      },
                       hpd:      '{{ config.hours_per_day or 8 }}',
                       workDays: {{ work_days_set | list | tojson | forceescape }},
                       roundMin: {{ config.round_minutes or 15 }},
@@ -141,6 +149,42 @@
                             </label>
                         </div>
                     </div>
+                </div>
+
+                <!-- SEKCJA: Potrącenia -->
+                <div class="flex flex-col gap-4">
+                    <h2 class="font-semibold text-base border-b border-base-200 pb-2">Potrącenia</h2>
+
+                    <template x-for="(d, i) in deductions" :key="i">
+                        <div class="grid grid-cols-2 sm:grid-cols-[1fr_11rem_8rem_auto] gap-2 items-center">
+                            <input type="text" name="ded_name" maxlength="100" placeholder="Nazwa potrącenia"
+                                   x-model="d.name" class="input input-bordered w-full col-span-2 sm:col-span-1"/>
+                            <select name="ded_kind" x-model="d.kind" class="select select-bordered w-full">
+                                <option value="fixed">Stałe (zł)</option>
+                                <option value="percent">Procentowe (%)</option>
+                            </select>
+                            <input type="number" name="ded_value" step="0.01" min="0" :max="d.kind === 'percent' ? 100 : null"
+                                   :placeholder="d.kind === 'percent' ? '%' : 'zł'"
+                                   x-model="d.value" class="input input-bordered w-full"/>
+                            <div class="flex gap-1 col-span-2 sm:col-span-1 justify-end">
+                                <button type="button" class="btn btn-ghost btn-square disabled:!bg-transparent disabled:!border-transparent disabled:opacity-30" @click="moveDeduction(i, -1)"
+                                        :disabled="i === 0" aria-label="W górę">↑</button>
+                                <button type="button" class="btn btn-ghost btn-square disabled:!bg-transparent disabled:!border-transparent disabled:opacity-30" @click="moveDeduction(i, 1)"
+                                        :disabled="i === deductions.length - 1" aria-label="W dół">↓</button>
+                                <button type="button" class="btn btn-ghost btn-square text-error"
+                                        @click="deductions.splice(i, 1)" aria-label="Usuń potrącenie">✕</button>
+                            </div>
+                        </div>
+                    </template>
+
+                    <div>
+                        <button type="button" class="btn btn-ghost" @click="addDeduction()">+ Dodaj potrącenie</button>
+                    </div>
+                    <p class="text-xs text-base-content/40 -mt-2">
+                        Potrącenia liczone są od góry. Potrącenie procentowe liczy się od wynagrodzenia
+                        (z premią) pomniejszonego o potrącenia położone nad nim; kolejne go nie obejmują.
+                        Kopiowane do następnego miesiąca.
+                    </p>
                 </div>
 
                 <!-- SEKCJA: Okres rozliczeniowy -->

@@ -97,7 +97,7 @@ def _ytd_sum(user_ids, year, upto):
                 continue
             s = m['summary']
             # miesiąc, w którym wypada `upto`, jest jeszcze niepełny — bez jednorazowej premii
-            total += s['actual_salary'] if m['month'] == upto.month else s['total_with_bonus']
+            total += s['net_salary_no_bonus'] if m['month'] == upto.month else s['net_salary']
     return total
 
 
@@ -181,7 +181,7 @@ def _collect(user_ids):
             if not m['entries'] or (m['year'], m['month']) > current_key:
                 continue   # puste i przyszłe (planowane) miesiące nie wchodzą do analizy
             s = m['summary']
-            row = {'salary': s['total_with_bonus'], 'hours': s['total_hours'],
+            row = {'salary': s['net_salary'], 'hours': s['total_hours'],
                    'vacation': s['vacation_days'] + s['on_demand_days'], 'sick': s['sick_days']}
             key = (m['year'], m['month'])
             extras.append({'key': key, 'bonus': s['bonus'], 'overtime': s['overtime_hours'],

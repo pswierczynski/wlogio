@@ -10,6 +10,7 @@ from wlogio_app.models import User, WorkEntry, MonthConfig, VacationBalance
 from wlogio_app.scope import local_today, get_effective_user, set_viewing_employee, clear_viewing_employee
 from wlogio_app.calculator import (
     calculate_month_summary,
+    apply_deductions,
     calculate_vacation_used,
     get_billing_period,
     get_or_create_vacation_balance,
@@ -199,6 +200,17 @@ def build_months_data(user_id, date_from=None, date_to=None, include_empty_curre
             sick_pay_rate=sick_pay_percent,
         )
 
+        # Potrącenia: wynagrodzenie (z premią) pomniejszone o potrącenia ustawione w miesiącu.
+        # net_salary to kwota „na rękę” używana w całej aplikacji; total_with_bonus zostaje
+        # kwotą przed potrąceniami.
+        deductions = list(config.deductions) if config else []
+        ded = apply_deductions(summary['total_with_bonus'], deductions)
+        summary['deductions_total']  = ded['total']
+        summary['deduction_steps']   = ded['steps']
+        summary['net_salary']        = ded['net']
+        # bez jednorazowej premii (miesiąc w trakcie) — używane w analizie narastającej
+        summary['net_salary_no_bonus'] = apply_deductions(summary['actual_salary'], deductions)['net']
+
         # Wynagrodzenie z dni już przepracowanych (do dziś włącznie) — bez przyszłych urlopów/świąt.
         # Tylko dla bieżącego okresu; reszta miesięcy go nie potrzebuje.
         earned_to_date = None
@@ -213,6 +225,7 @@ def build_months_data(user_id, date_from=None, date_to=None, include_empty_curre
                 offday_rate=offday_rate,
                 sick_pay_rate=sick_pay_percent,
             )['actual_salary']
+            earned_to_date = apply_deductions(earned_to_date, deductions)['net']
 
         forecast = calculate_forecast(
             expected_hours,
@@ -222,6 +235,7 @@ def build_months_data(user_id, date_from=None, date_to=None, include_empty_curre
             overtime_rate=overtime_rate,
             sick_adjustment=summary['sick_adjustment'],
         )
+        forecast = apply_deductions(forecast, deductions)['net']
 
         months_data.append({
             'year':          year,
