@@ -136,7 +136,10 @@ def build_months_data(user_id, date_from=None, date_to=None, include_empty_curre
     if include_empty_current and current_key not in periods:
         periods[current_key] = []
         if current_key not in sorted_keys:
-            sorted_keys.insert(0, current_key)
+            sorted_keys.append(current_key)
+            # bieżący (pusty) okres musi trafić na swoje miejsce chronologiczne — inaczej przy
+            # dniach w przyszłym okresie rok bieżący rozpada się na dwie osobne grupy
+            sorted_keys.sort(reverse=True)
 
     months_data = []
     for key in sorted_keys:

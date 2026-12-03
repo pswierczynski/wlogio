@@ -1,4 +1,5 @@
 import os
+from datetime import date
 from flask import Blueprint, render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
 from decimal import Decimal
@@ -7,6 +8,7 @@ from wlogio_app import db
 from wlogio_app.models import MonthConfig, MonthDeduction, VacationBalance, User, HIDEABLE_TYPES
 from wlogio_app.scope import get_effective_user, require_effective_user
 from wlogio_app.calculator import (
+    get_billing_period,
     get_working_days_in_billing_period_from_config,
     get_or_create_vacation_balance,
     _get_config_value,
@@ -126,7 +128,9 @@ def index():
         .all()
     )
     balance = get_or_create_vacation_balance(current_user.id, db.session)
+    current_year = get_billing_period(date.today())[0]
     return render_template('settings/index.html', configs=configs, balance=balance,
+                           current_year=current_year,
                            MONTH_NAMES=MONTH_NAMES, company_placeholder=False,
                            hide_amounts=current_user.amounts_hidden,
                            HIDEABLE_TYPES=HIDEABLE_TYPES)

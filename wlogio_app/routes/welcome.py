@@ -109,8 +109,16 @@ def user_in_terminal(user, owner):
 
 
 def pin_required(owner):
-    """Terminal konta indywidualnego: właściciel jest już zalogowany hasłem terminala — bez PIN-u."""
-    return owner.account_type != 'individual'
+    """
+    Terminal konta indywidualnego: właściciel jest już zalogowany hasłem terminala — bez PIN-u.
+    Terminal konta firmowego: administrator zalogowany na to konto (zakładka Terminal) wchodzi
+    do ekranów pracowników bez PIN-u; PIN obowiązuje tylko na urządzeniu bez zalogowanego admina.
+    """
+    if owner.account_type == 'individual':
+        return False
+    if current_user.is_authenticated and current_user.id == owner.id:
+        return False
+    return True
 
 
 def now_minutes():

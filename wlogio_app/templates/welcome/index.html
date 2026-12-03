@@ -314,6 +314,15 @@
         .status-panel small { display: block; color: #6B7280; font-size: 0.8rem; }
         .status-panel b { font-size: 1rem; font-weight: 700; }
         .status-panel .sp-sep { width: 1px; align-self: stretch; background: #E5E3DC; margin: 0 1rem; flex: none; }
+        /* Komórka: panel statusu (status + Od + Do) musi się zmieścić także po zakończeniu pracy */
+        @media (max-width: 639px) {
+            .clock-card { padding: 1.5rem 1rem 1.25rem; }
+            .status-panel { padding: 0.8rem 0.9rem; }
+            .status-panel > svg { display: none; }
+            .status-panel .sp-sep { margin: 0 0.6rem; }
+            .status-panel [style*="min-width"] { min-width: 0 !important; }
+            .status-panel b { line-height: 1.25; display: block; }
+        }
         .clock-btn {
             width: 100%; height: 68px; border-radius: 18px;
             display: flex; align-items: center; gap: 1rem; padding: 0 1.5rem;
@@ -372,7 +381,7 @@ const INIT_NOTES    = {{ user_notes | tojson }};
        do górnej krawędzi z odstępem 0.75rem i nie przechwytuje kliknięć #}
     {% if kiosk %}
     <div class="relative z-10 h-0 pointer-events-none">
-        <div class="flex items-start justify-between px-6 pt-1">
+        <div class="container mx-auto max-w-6xl px-3 sm:px-4 h-16 flex items-center justify-between">
             <div class="flex items-center gap-2">
                 <span class="wlogio-logo h-6" role="img" aria-label="Wlogio"></span>
             </div>
