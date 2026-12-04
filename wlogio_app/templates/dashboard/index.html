@@ -433,9 +433,7 @@
                                     {% if not hide_amounts %}
                                     <div>
                                         <div class="text-xs text-base-content/50 mb-0.5">Potrącenia</div>
-                                        <div class="font-semibold text-sm {% if month.summary.deductions_total > 0 %}text-error{% endif %}">
-                                            {% if month.summary.deductions_total > 0 %}−{% endif %}{{ format_currency(month.summary.deductions_total) }}
-                                        </div>
+                                        <div class="font-semibold text-sm">{{ format_currency(month.summary.deductions_total) }}</div>
                                     </div>
                                     <div>
                                         <div class="text-xs text-base-content/50 mb-0.5">Wynagrodzenie</div>

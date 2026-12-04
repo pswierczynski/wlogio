@@ -14,18 +14,35 @@
     .cal-day.is-empty { background: transparent; border-color: transparent; }
     .cal-day.is-weekend .cal-num { color: rgb(0 0 0 / .4); }
     .cal-day.has-info { cursor: default; }
-    .cal-day.has-info:hover, .cal-day.has-info:focus-visible { border-color: #1A1A19; outline: none; }
     .cal-day.is-today { border-color: #1A1A19; }
     .cal-day.is-today .cal-num { background: #1A1A19; color: #fff; border-radius: 9999px; padding: 0 7px; margin-left: -4px; }
     .cal-num { font-size: .85rem; font-weight: 600; line-height: 1.4rem; align-self: flex-start; }
-    .cal-dots { display: flex; gap: 4px; flex-wrap: wrap; min-height: 10px; }
-    .cal-dot { width: 10px; height: 10px; border-radius: 9999px; }
+    /* Dzień z urlopem / zwolnieniem / świętem: komórka wypełniona kolorem, bez obramowania */
+    .cal-day.fill-vacation, .cal-day.fill-sick, .cal-day.fill-both, .cal-day.fill-holiday { border-color: transparent; }
+    .cal-day.fill-vacation, .cal-day.fill-sick, .cal-day.fill-both, .cal-day.fill-holiday { background-origin: border-box; }
+    .cal-day.fill-vacation { background: #0565FE; }
+    .cal-day.fill-sick { background: #E63946; }
+    .cal-day.fill-both { background: linear-gradient(90deg, #0565FE 50%, #E63946 50%); }
+    .cal-day.fill-holiday { background: #9CA3AF; }
+    /* tekst w komórkach jest biały — poza szarą komórką święta */
+    .cal-day.fill-vacation .cal-num, .cal-day.fill-sick .cal-num, .cal-day.fill-both .cal-num { color: #fff; }
+    .cal-day.fill-vacation.is-today .cal-num, .cal-day.fill-sick.is-today .cal-num,
+    .cal-day.fill-both.is-today .cal-num, .cal-day.fill-holiday.is-today .cal-num { background: #1A1A19; color: #fff; }
+    .cal-day.fill-vacation.is-today, .cal-day.fill-sick.is-today, .cal-day.fill-both.is-today, .cal-day.fill-holiday.is-today { border-color: transparent; }
+    .cal-day.has-info:hover, .cal-day.has-info:focus-visible { filter: brightness(.92); outline: none; }
+    /* liczba osób nieobecnych — w środku komórki */
+    .cal-count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+                 font-size: 1rem; font-weight: 700; color: #fff; pointer-events: none; }
+    .cal-count span { flex: 1; text-align: center; }
+    .cal-dot { width: 10px; height: 10px; border-radius: 3px; }
     .dot-vacation { background: #0565FE; }
     .dot-sick { background: #E63946; }
-    .dot-holiday { background: #9ca3af; }
+    .dot-holiday { background: #9CA3AF; }
     @media (max-width: 640px) {
         .cal-day { min-height: 52px; padding: 4px 5px; }
         .cal-dot { width: 8px; height: 8px; }
+        /* na małych komórkach liczba jest przy dolnej krawędzi, żeby nie zasłaniała numeru dnia */
+        .cal-count { font-size: .9rem; align-items: flex-end; padding-bottom: 4px; }
         .cal-grid { gap: 3px; }
     }
 </style>
@@ -60,17 +77,23 @@
                     {% else %}
                     {% set info = days.get(day.iso) %}
                     {% set has = info and (info.holiday or info.vacation or info.sick) %}
-                    <div class="cal-day{% if day.weekend %} is-weekend{% endif %}{% if day.today %} is-today{% endif %}{% if has %} has-info{% endif %}"
+                    {% set fill = '' %}
+                    {% if info %}
+                        {% if info.holiday %}{% set fill = 'fill-holiday' %}
+                        {% elif info.vacation and info.sick %}{% set fill = 'fill-both' %}
+                        {% elif info.vacation %}{% set fill = 'fill-vacation' %}
+                        {% elif info.sick %}{% set fill = 'fill-sick' %}{% endif %}
+                    {% endif %}
+                    <div class="cal-day{% if day.weekend %} is-weekend{% endif %}{% if day.today %} is-today{% endif %}{% if has %} has-info{% endif %}{% if fill %} {{ fill }}{% endif %}"
                          {% if has %}tabindex="0" @mouseenter="show($event, '{{ day.iso }}')" @mouseleave="leave()"
                          @focus="show($event, '{{ day.iso }}')" @blur="hide()" @click="show($event, '{{ day.iso }}')"{% endif %}>
                         <span class="cal-num">{{ day.date.day }}</span>
-                        <span class="cal-dots">
-                            {% if info %}
-                            {% if info.vacation %}<span class="cal-dot dot-vacation"></span>{% endif %}
-                            {% if info.sick %}<span class="cal-dot dot-sick"></span>{% endif %}
-                            {% if info.holiday %}<span class="cal-dot dot-holiday"></span>{% endif %}
-                            {% endif %}
+                        {% if is_company and fill and fill != 'fill-holiday' %}
+                        <span class="cal-count">
+                            {% if info.vacation %}<span>{{ info.vacation | length }}</span>{% endif %}
+                            {% if info.sick %}<span>{{ info.sick | length }}</span>{% endif %}
                         </span>
+                        {% endif %}
                     </div>
                     {% endif %}
                     {% endfor %}{% endfor %}
