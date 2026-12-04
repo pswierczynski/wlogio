@@ -68,12 +68,26 @@ def rekey_user_entries(user_id, commit=True):
     return moved
 
 
-def get_working_days_in_range(date_from, date_to):
-    """Zwraca listę dni roboczych (pon-pt) między date_from a date_to włącznie."""
+def get_working_days_in_range(user_id, date_from, date_to):
+    """Dni, które zakres faktycznie obejmuje: robocze wg konfiguracji miesiąca rozliczeniowego
+    danego dnia (domyślnie pon-pt), bez świąt ustawowo wolnych od pracy."""
+    from wlogio_app.models import MonthConfig
+    from wlogio_app.holidays import polish_holidays
+    from wlogio_app.calculator import latest_config_before
+
+    holidays_by_year = {}
+    work_days_by_key = {}
     days = []
     current = date_from
     while current <= date_to:
-        if current.weekday() < 5:
+        key = billing_key_for_date(user_id, current)
+        if key not in work_days_by_key:
+            cfg = (MonthConfig.query.filter_by(user_id=user_id, billing_year=key[0], billing_month=key[1]).first()
+                   or latest_config_before(user_id, key[0], key[1]))
+            work_days_by_key[key] = cfg.work_days_list() if cfg else [0, 1, 2, 3, 4]
+        if current.year not in holidays_by_year:
+            holidays_by_year[current.year] = polish_holidays(current.year)
+        if current.weekday() in work_days_by_key[key] and current not in holidays_by_year[current.year]:
             days.append(current)
         current += timedelta(days=1)
     return days
@@ -221,10 +235,10 @@ def range_preview():
     if (date_to - date_from).days > 365:
         return jsonify({'ok': False, 'error': 'Zakres nie może przekraczać 365 dni.'}), 400
 
-    working_days = get_working_days_in_range(date_from, date_to)
+    working_days = get_working_days_in_range(target.id, date_from, date_to)
 
     if not working_days:
-        return jsonify({'ok': False, 'error': 'Wybrany zakres nie zawiera dni roboczych.'}), 400
+        return jsonify({'ok': False, 'error': 'Wybrany zakres nie zawiera dni roboczych (dni wolne od pracy i święta są pomijane).'}), 400
 
     existing = WorkEntry.query.filter(
         WorkEntry.user_id == target.id,
@@ -261,6 +275,7 @@ def range_preview():
             'total_days': total_days,
             'vacation_days': vacation_days,
             'unpaid_days': unpaid_days,
+            'skipped_days': (date_to - date_from).days + 1 - len(working_days),
             'remaining_before': remaining,
             'days': days_detail,
         })
@@ -276,6 +291,7 @@ def range_preview():
             'total_days': len(working_days),
             'vacation_days': 0,
             'unpaid_days': 0,
+            'skipped_days': (date_to - date_from).days + 1 - len(working_days),
             'remaining_before': 0,
             'days': days_detail,
         })
@@ -291,6 +307,7 @@ def range_preview():
             'total_days': len(working_days),
             'vacation_days': 0,
             'unpaid_days': 0,
+            'skipped_days': (date_to - date_from).days + 1 - len(working_days),
             'remaining_before': 0,
             'days': days_detail,
         })
@@ -305,6 +322,7 @@ def range_preview():
             'total_days': len(working_days),
             'vacation_days': 0,
             'unpaid_days': len(working_days),
+            'skipped_days': (date_to - date_from).days + 1 - len(working_days),
             'remaining_before': 0,
             'days': days_detail,
         })
@@ -343,10 +361,10 @@ def add_range():
         flash('Data początkowa musi być wcześniejsza niż końcowa.', 'error')
         return redirect(url_for('entries.add'))
 
-    working_days = get_working_days_in_range(date_from, date_to)
+    working_days = get_working_days_in_range(target.id, date_from, date_to)
 
     if not working_days:
-        flash('Wybrany zakres nie zawiera dni roboczych.', 'error')
+        flash('Wybrany zakres nie zawiera dni roboczych (dni wolne od pracy i święta są pomijane).', 'error')
         return redirect(url_for('entries.add'))
 
     existing = WorkEntry.query.filter(

@@ -363,7 +363,10 @@
                                           d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                                 </svg>
                                 <div>
-                                    <div>Łącznie <strong x-text="preview && preview.total_days"></strong> dni roboczych.</div>
+                                    <div>Łącznie <strong x-text="preview && preview.total_days"></strong> dni roboczych.
+                                        <span x-show="preview && preview.skipped_days > 0" class="text-base-content/60">
+                                            Pominięto <span x-text="preview && preview.skipped_days"></span> dni wolnych od pracy i świąt.
+                                        </span></div>
                                     <template x-if="preview && entryType === 'vacation'">
                                         <div class="mt-0.5">
                                             <span x-show="preview.vacation_days > 0">
