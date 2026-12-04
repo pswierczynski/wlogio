@@ -12,6 +12,7 @@ from wlogio_app.calculator import (
     resolver_for_user,
     get_working_days_in_billing_period_from_config,
     get_or_create_vacation_balance,
+    effective_carry,
     _get_config_value,
     DEFAULT_BILLING_START_DAY, get_billing_period_range, get_billing_period_dates,
     DEFAULT_ROUND_MINUTES, DEFAULT_OVERTIME_RATE,
@@ -129,8 +130,9 @@ def index():
         .all()
     )
     balance = get_or_create_vacation_balance(current_user.id, db.session)
+    vacation_total_now = effective_carry(balance, db.session) + balance.vacation_total - balance.carry_over
     current_year = resolver_for_user(current_user.id).key_for(date.today())[0]
-    return render_template('settings/index.html', configs=configs, balance=balance,
+    return render_template('settings/index.html', configs=configs, balance=balance, vacation_total_now=vacation_total_now,
                            current_year=current_year,
                            MONTH_NAMES=MONTH_NAMES, company_placeholder=False,
                            hide_amounts=current_user.amounts_hidden,
@@ -470,6 +472,7 @@ def vacation_balance():
             return redirect(url_for('settings.vacation_balance'))
 
     return render_template('settings/vacation_balance.html', balance=balance,
+                           carry=effective_carry(balance, db.session),
                            settings_home=_settings_home())
 
 

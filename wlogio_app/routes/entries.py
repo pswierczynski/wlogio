@@ -17,7 +17,7 @@ from flask_login import current_user
 from wlogio_app.calculator import (
     calculate_hours, billing_key_for_date, latest_config_before, resolver_for_user,
     get_next_vacation_number, get_next_remote_number,
-    get_or_create_vacation_balance, calculate_vacation_used,
+    get_or_create_vacation_balance, calculate_vacation_used, vacation_pool,
     parse_breaks, format_breaks,
     get_working_days_in_billing_period_from_config,
     _get_config_value,
@@ -178,9 +178,7 @@ def add():
     next_vacation = get_next_vacation_number(target.id, today.year, db.session)
     next_remote = get_next_remote_number(target.id, today.year, db.session)
 
-    balance = get_or_create_vacation_balance(target.id, db.session)
-    used = calculate_vacation_used(target.id, today.year, db.session)
-    remaining_vacation = balance.vacation_total - used['used_vacation']
+    remaining_vacation = vacation_pool(target.id, today.year, db.session)['remaining']
 
     return render_template('entries/form.html',
                            entry=None,
@@ -245,10 +243,7 @@ def range_preview():
     today = date.today()
 
     if range_type == 'vacation':
-        balance = get_or_create_vacation_balance(target.id, db.session)
-        used = calculate_vacation_used(target.id, today.year, db.session)
-        remaining = balance.vacation_total - used['used_vacation']
-        remaining = max(0, remaining)
+        remaining = max(0, vacation_pool(target.id, today.year, db.session)['remaining'])
 
         total_days = len(working_days)
         vacation_days = min(total_days, remaining)
@@ -377,9 +372,7 @@ def add_range():
 
     remaining = 0
     if range_type == 'vacation':
-        balance = get_or_create_vacation_balance(target.id, db.session)
-        used = calculate_vacation_used(target.id, today.year, db.session)
-        remaining = max(0, balance.vacation_total - used['used_vacation'])
+        remaining = max(0, vacation_pool(target.id, today.year, db.session)['remaining'])
 
     added = 0
     new_months = {}   # miesiące rozliczeniowe, które przed tym zakresem były puste: (rok, mies) -> config

@@ -387,7 +387,10 @@ class VacationBalance(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     year = db.Column(db.Integer, nullable=False)
+    # Pula urlopu wypoczynkowego na rok = roczny wymiar + przeniesienie z poprzedniego roku
     vacation_total = db.Column(db.Integer, nullable=False, default=26)
+    # Część vacation_total pochodząca z zaległego urlopu poprzedniego roku (wygasa 30 września)
+    carry_over = db.Column(db.Integer, nullable=False, default=0, server_default='0')
     on_demand_total = db.Column(db.Integer, nullable=False, default=4)
     remote_total = db.Column(db.Integer, nullable=False, default=0)
 

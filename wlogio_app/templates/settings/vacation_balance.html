@@ -13,7 +13,8 @@
 
             <div class="alert alert-info text-sm">
                 Pule są roczne i resetują się z dniem 1 stycznia.
-                Niewykorzystane urlopy przenoszą się na następny rok.
+                Niewykorzystany urlop wypoczynkowy przenosi się na następny rok i można go wykorzystać do 30 września.
+                Po tej dacie wygasa część przeniesienia, której nie wykorzystano. Rok bez żadnych wpisów nie przenosi urlopu dalej.
                 Urlop na żądanie pomniejsza też limit urlopów zwykłych.
             </div>
 
@@ -26,6 +27,11 @@
                     <input type="number" name="vacation_total" min="0" max="365" required
                            value="{{ balance.vacation_total }}"
                            class="input input-bordered w-40"/>
+                    {% if balance.carry_over %}
+                    <div class="text-xs text-base-content/50 mt-1.5">
+                        W tym z poprzedniego roku: {{ balance.carry_over }} {{ 'dzień' if balance.carry_over == 1 else 'dni' }}{% if carry < balance.carry_over %} (wygasło: {{ balance.carry_over - carry }}){% endif %}.
+                    </div>
+                    {% endif %}
                 </div>
 
                 <div class="form-control">

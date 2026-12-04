@@ -13,6 +13,7 @@ from wlogio_app.calculator import (
     calculate_month_summary,
     apply_deductions,
     calculate_vacation_used,
+    vacation_pool,
     get_billing_period,
     get_or_create_vacation_balance,
     format_hours,
@@ -494,17 +495,20 @@ def index():
 
     today = date.today()
     current_year = today.year
-    balance = get_or_create_vacation_balance(target.id, db.session)
+    pool    = vacation_pool(target.id, current_year, db.session)
+    balance = pool['balance']
     used    = calculate_vacation_used(target.id, current_year, db.session)
 
     vacation_info = {
-        'total':               balance.vacation_total,
+        'total':               pool['total'],
+        'carry':               pool['carry'],
+        'carry_expired':       pool['carry_expired'],
         'on_demand_total':     balance.on_demand_total,
         'remote_total':        balance.remote_total,
         'used_vacation':       used['used_vacation'],
         'used_on_demand':      used['used_on_demand'],
         'used_remote':         used['used_remote'],
-        'remaining_vacation':  balance.vacation_total - used['used_vacation'],
+        'remaining_vacation':  pool['remaining'],
         'remaining_on_demand': balance.on_demand_total - used['used_on_demand'],
         'remaining_remote':    balance.remote_total - used['used_remote'],
         'care_leave_total':       balance.care_leave_total,

@@ -412,39 +412,93 @@ def get_next_remote_number(user_id, year, db_session):
     return count + 1
 
 
-def get_or_create_vacation_balance(user_id, db_session):
+VACATION_DEFAULTS = dict(vacation_total=26, on_demand_total=4, remote_total=24,
+                         care_leave_total=5, force_majeure_total=2, child_care_total=2)
+_LIMIT_FIELDS = ('on_demand_total', 'remote_total', 'care_leave_total',
+                 'force_majeure_total', 'child_care_total')
+
+
+def _year_has_entries(user_id, year, db_session):
+    from wlogio_app.models import WorkEntry
+    return db_session.query(WorkEntry.id).filter(
+        WorkEntry.user_id == user_id,
+        WorkEntry.date >= date(year, 1, 1), WorkEntry.date <= date(year, 12, 31)
+    ).first() is not None
+
+
+def _vacation_used_until(user_id, year, db_session, until=None):
+    """Dni urlopu wypoczynkowego (wraz z 'na żądanie') w roku, opcjonalnie do daty włącznie."""
+    from wlogio_app.models import WorkEntry
+    q = db_session.query(WorkEntry.id).filter(
+        WorkEntry.user_id == user_id,
+        WorkEntry.date >= date(year, 1, 1),
+        WorkEntry.date <= (until or date(year, 12, 31)),
+        WorkEntry.entry_type.in_(['vacation', 'on_demand']))
+    return q.count()
+
+
+def effective_carry(balance, db_session, today=None):
+    """Przeniesienie, które nadal obowiązuje: po 30 września zostaje tylko część już wykorzystana."""
+    today = today or date.today()
+    cutoff = date(balance.year, 9, 30)
+    if today <= cutoff or balance.carry_over <= 0:
+        return balance.carry_over
+    return min(balance.carry_over, _vacation_used_until(balance.user_id, balance.year, db_session, cutoff))
+
+
+def _carry_into(user_id, year, db_session):
+    """Zaległy urlop z roku year-1. Bez wiersza lub bez żadnych wpisów w tamtym roku — 0 (start od zera).
+    Liczone z rocznego wymiaru poprzedniego roku (bez jego przeniesienia, które mogło wygasnąć) —
+    zaległości nie kumulują się z roku na rok."""
     from wlogio_app.models import VacationBalance
+    prev = db_session.query(VacationBalance).filter_by(user_id=user_id, year=year - 1).first()
+    if not prev or not _year_has_entries(user_id, year - 1, db_session):
+        return 0
+    base_prev = prev.vacation_total - prev.carry_over
+    used_prev = _vacation_used_until(user_id, year - 1, db_session)
+    return max(0, base_prev + effective_carry(prev, db_session) - used_prev)
 
-    current_year = date.today().year
-    balance = db_session.query(VacationBalance).filter_by(
-        user_id=user_id, year=current_year
-    ).first()
 
-    if not balance:
-        prev = db_session.query(VacationBalance).filter_by(
-            user_id=user_id, year=current_year - 1
-        ).first()
+def get_or_create_vacation_balance(user_id, db_session, year=None):
+    """Wiersz puli urlopowej na rok (domyślnie bieżący). Tworzy go z kopią wymiarów z ostatniego
+    wcześniejszego roku; przeniesienie jest przeliczane przy każdym odczycie."""
+    from wlogio_app.models import VacationBalance
+    year = year or date.today().year
+    carry = _carry_into(user_id, year, db_session)
+    balance = db_session.query(VacationBalance).filter_by(user_id=user_id, year=year).first()
 
-        carry_over = 0
-        if prev:
-            prev_used      = calculate_vacation_used(user_id, current_year - 1, db_session)
-            prev_remaining = prev.vacation_total - prev_used['used_vacation']
-            carry_over     = max(0, prev_remaining)
+    if balance:
+        if balance.carry_over != carry:
+            balance.vacation_total = max(0, balance.vacation_total + carry - balance.carry_over)
+            balance.carry_over = carry
+            db_session.commit()
+        return balance
 
-        balance = VacationBalance(
-            user_id=user_id,
-            year=current_year,
-            vacation_total=26 + carry_over,
-            on_demand_total=4,
-            remote_total=24,
-            care_leave_total=5,
-            force_majeure_total=2,
-            child_care_total=2,
-        )
-        db_session.add(balance)
-        db_session.commit()
-
+    last = (db_session.query(VacationBalance)
+            .filter(VacationBalance.user_id == user_id, VacationBalance.year < year)
+            .order_by(VacationBalance.year.desc()).first())
+    vals = dict(VACATION_DEFAULTS)
+    if last:
+        vals['vacation_total'] = max(0, last.vacation_total - last.carry_over)
+        for f in _LIMIT_FIELDS:
+            vals[f] = getattr(last, f)
+    vals['vacation_total'] += carry
+    balance = VacationBalance(user_id=user_id, year=year, carry_over=carry, **vals)
+    db_session.add(balance)
+    db_session.commit()
     return balance
+
+
+def vacation_pool(user_id, year, db_session):
+    """Pula urlopu wypoczynkowego na rok: wymiar, przeniesienie (z wygaśnięciem po 30.09), wykorzystane, pozostałe."""
+    balance = get_or_create_vacation_balance(user_id, db_session, year)
+    carry = effective_carry(balance, db_session)
+    base = balance.vacation_total - balance.carry_over
+    used = _vacation_used_until(user_id, year, db_session)
+    total = base + carry
+    return {'balance': balance, 'base': base, 'carry': carry,
+            'carry_expired': balance.carry_over - carry,
+            'total': total, 'used': used, 'remaining': total - used}
 
 
 def format_hours(hours):
