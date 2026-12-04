@@ -21,16 +21,20 @@ trash_bp = Blueprint('trash', __name__)
 
 def drop_orphan_month_configs(pairs):
     """
-    Kasuje konfigurację miesiąca (bez commita), jeśli dla (user_id, rok, miesiąc)
-    nie zostało już ani jednego dnia — ani w panelu, ani w koszu. Wywoływane po
-    TRWAŁYM usunięciu dni z kosza (ręcznie, przez opróżnienie lub po 30 dniach).
+    Usuwa miesiąc razem z jego ustawieniami (bez commita), jeśli po TRWAŁYM usunięciu dni z kosza
+    (ręcznie, przez opróżnienie lub po 30 dniach) nie został w nim żaden dzień poza dniami
+    świątecznymi dodanymi automatycznie — ani w panelu, ani w koszu. Dni świąteczne tego miesiąca
+    są wtedy kasowane razem z konfiguracją (w tym potrąceniami).
     """
     db.session.flush()
     for uid, y, m in set(pairs):
-        has_entry = WorkEntry.query.filter_by(user_id=uid, billing_year=y, billing_month=m).first()
-        has_trash = TrashEntry.query.filter_by(user_id=uid, billing_year=y, billing_month=m).first()
-        if has_entry or has_trash:
+        if TrashEntry.query.filter_by(user_id=uid, billing_year=y, billing_month=m).first():
+            continue    # w koszu są jeszcze dni, które można przywrócić
+        remaining = WorkEntry.query.filter_by(user_id=uid, billing_year=y, billing_month=m).all()
+        if any(e.entry_type != 'holiday' for e in remaining):
             continue
+        for e in remaining:
+            db.session.delete(e)
         cfg = MonthConfig.query.filter_by(user_id=uid, billing_year=y, billing_month=m).first()
         if cfg:
             db.session.delete(cfg)
