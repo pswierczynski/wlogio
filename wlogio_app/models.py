@@ -230,6 +230,8 @@ class WorkEntry(db.Model):
     hours_billed = db.Column(db.Numeric(5, 2), nullable=False, default=8)
 
     vacation_day_number = db.Column(db.Integer, nullable=True)
+    # Rok puli urlopowej, z której pobrano dzień (NULL = rok daty wpisu; ustawiane przy zapożyczeniu z następnego roku)
+    pool_year = db.Column(db.Integer, nullable=True)
     is_remote = db.Column(db.Boolean, default=False)
     remote_trip_number = db.Column(db.Integer, nullable=True)
     notes = db.Column(db.String(500), nullable=True)
@@ -270,6 +272,7 @@ class TrashEntry(db.Model):
     hours_worked = db.Column(db.Numeric(5, 2), nullable=False, default=0)
     hours_billed = db.Column(db.Numeric(5, 2), nullable=False, default=8)
     vacation_day_number = db.Column(db.Integer, nullable=True)
+    pool_year = db.Column(db.Integer, nullable=True)
     is_remote = db.Column(db.Boolean, default=False)
     remote_trip_number = db.Column(db.Integer, nullable=True)
     notes = db.Column(db.String(500), nullable=True)
@@ -277,7 +280,7 @@ class TrashEntry(db.Model):
     COPY_FIELDS = (
         'date', 'billing_year', 'billing_month', 'entry_type', 'time_start', 'time_end',
         'breaks', 'extra_break_minutes', 'hours_worked', 'hours_billed',
-        'vacation_day_number', 'is_remote', 'remote_trip_number', 'notes',
+        'vacation_day_number', 'pool_year', 'is_remote', 'remote_trip_number', 'notes',
     )
 
     @classmethod

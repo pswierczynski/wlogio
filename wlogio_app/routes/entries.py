@@ -16,7 +16,7 @@ from wlogio_app.scope import (
 from flask_login import current_user
 from wlogio_app.calculator import (
     calculate_hours, billing_key_for_date, latest_config_before, resolver_for_user,
-    get_next_vacation_number, get_next_remote_number,
+    get_next_vacation_number, get_next_remote_number, VacationPlanner,
     get_or_create_vacation_balance, calculate_vacation_used, vacation_pool,
     parse_breaks, format_breaks,
     get_working_days_in_billing_period_from_config,
@@ -173,17 +173,14 @@ def add():
             entry.hours_worked = Decimal('8')
             entry.hours_billed = Decimal('8')
 
-        if entry_type in ('vacation', 'on_demand'):
-            entry.vacation_day_number = get_next_vacation_number(
-                target.id, entry_date.year, db.session
-            )
-
         entry.notes = request.form.get('notes', '').strip() or None
 
         db.session.add(entry)
+        db.session.flush()
         if first_in_month:
-            db.session.flush()
             seed_month_holidays(target.id, billing_year, billing_month, month_cfg)
+        if entry_type in ('vacation', 'on_demand'):
+            renumber_vacations(target.id)
         db.session.commit()
 
         flash(f'Dodano wpis dla {entry_date.strftime("%d.%m.%Y")}.', 'success')
@@ -240,12 +237,17 @@ def range_preview():
     if not working_days:
         return jsonify({'ok': False, 'error': 'Wybrany zakres nie zawiera dni roboczych (dni wolne od pracy i święta są pomijane).'}), 400
 
+    # Święta ustawione ręcznie (wpis 'holiday', np. dzień wolny od pracodawcy) są pomijane, nie blokują zakresu
     existing = WorkEntry.query.filter(
         WorkEntry.user_id == target.id,
         WorkEntry.date >= date_from,
         WorkEntry.date <= date_to,
         WorkEntry.date.in_(working_days)
     ).all()
+    manual_holidays = {e.date for e in existing if e.entry_type == 'holiday'}
+    if manual_holidays:
+        working_days = [d for d in working_days if d not in manual_holidays]
+        existing = [e for e in existing if e.entry_type != 'holiday']
 
     if existing:
         collision_dates = ', '.join(e.date.strftime('%d.%m.%Y') for e in existing)
@@ -253,30 +255,29 @@ def range_preview():
             'ok': False,
             'error': f'W wybranym zakresie istnieją już wpisy: {collision_dates}.'
         }), 400
+    if not working_days:
+        return jsonify({'ok': False, 'error': 'Wybrany zakres nie zawiera dni roboczych (dni wolne od pracy i święta są pomijane).'}), 400
 
     today = date.today()
 
     if range_type == 'vacation':
-        remaining = max(0, vacation_pool(target.id, today.year, db.session)['remaining'])
-
-        total_days = len(working_days)
-        vacation_days = min(total_days, remaining)
-        unpaid_days   = total_days - vacation_days
-
-        days_detail = []
-        for i, d in enumerate(working_days):
-            days_detail.append({
-                'date': d.strftime('%d.%m.%Y'),
-                'type': 'vacation' if i < vacation_days else 'unpaid',
-            })
-
+        borrow = bool(data.get('borrow'))
+        plan = VacationPlanner(target.id, db.session).allocate(working_days, borrow=borrow)
+        unpaid_days = sum(1 for _d, t, _p in plan if t == 'unpaid')
+        borrowable = 0
+        if unpaid_days and not borrow:
+            plan_b = VacationPlanner(target.id, db.session).allocate(working_days, borrow=True)
+            borrowable = unpaid_days - sum(1 for _d, t, _p in plan_b if t == 'unpaid')
+        days_detail = [{'date': d.strftime('%d.%m.%Y'), 'type': t, 'borrowed': p is not None}
+                       for d, t, p in plan]
         return jsonify({
             'ok': True,
-            'total_days': total_days,
-            'vacation_days': vacation_days,
+            'total_days': len(plan),
+            'vacation_days': len(plan) - unpaid_days,
             'unpaid_days': unpaid_days,
+            'borrowed_days': sum(1 for _d, _t, p in plan if p is not None),
+            'borrowable_days': borrowable,
             'skipped_days': (date_to - date_from).days + 1 - len(working_days),
-            'remaining_before': remaining,
             'days': days_detail,
         })
 
@@ -367,16 +368,24 @@ def add_range():
         flash('Wybrany zakres nie zawiera dni roboczych (dni wolne od pracy i święta są pomijane).', 'error')
         return redirect(url_for('entries.add'))
 
+    # Święta ustawione ręcznie (wpis 'holiday', np. dzień wolny od pracodawcy) są pomijane, nie blokują zakresu
     existing = WorkEntry.query.filter(
         WorkEntry.user_id == target.id,
         WorkEntry.date >= date_from,
         WorkEntry.date <= date_to,
         WorkEntry.date.in_(working_days)
     ).all()
+    manual_holidays = {e.date for e in existing if e.entry_type == 'holiday'}
+    if manual_holidays:
+        working_days = [d for d in working_days if d not in manual_holidays]
+        existing = [e for e in existing if e.entry_type != 'holiday']
 
     if existing:
         collision_dates = ', '.join(e.date.strftime('%d.%m.%Y') for e in existing)
         flash(f'W wybranym zakresie istnieją już wpisy: {collision_dates}.', 'error')
+        return redirect(url_for('entries.add'))
+    if not working_days:
+        flash('Wybrany zakres nie zawiera dni roboczych (dni wolne od pracy i święta są pomijane).', 'error')
         return redirect(url_for('entries.add'))
 
     if current_user.account_type == 'employee':
@@ -388,16 +397,18 @@ def add_range():
 
     today = date.today()
 
-    remaining = 0
+    plan = {}
     if range_type == 'vacation':
-        remaining = max(0, vacation_pool(target.id, today.year, db.session)['remaining'])
+        borrow = request.form.get('borrow') == '1'
+        plan = {d: (t, p) for d, t, p in VacationPlanner(target.id, db.session).allocate(working_days, borrow=borrow)}
 
     added = 0
     new_months = {}   # miesiące rozliczeniowe, które przed tym zakresem były puste: (rok, mies) -> config
     for i, entry_date in enumerate(working_days):
         # Wyznacz typ wpisu
+        pool_year = None
         if range_type == 'vacation':
-            entry_type = 'vacation' if i < remaining else 'unpaid'
+            entry_type, pool_year = plan[entry_date]
         elif range_type == 'sick_leave':
             entry_type = 'sick_leave'
         elif range_type == 'care_leave':
@@ -426,12 +437,8 @@ def add_range():
             hours_worked=hours,
             hours_billed=hours,
             notes=notes,
+            pool_year=pool_year,
         )
-
-        if entry_type in ('vacation', 'on_demand'):
-            entry.vacation_day_number = get_next_vacation_number(
-                target.id, entry_date.year, db.session
-            )
 
         db.session.add(entry)
         db.session.flush()
@@ -440,25 +447,35 @@ def add_range():
     for (by, bm), cfg in new_months.items():
         seed_month_holidays(target.id, by, bm, cfg)
 
+    db.session.flush()
+    renumber_vacations(target.id)
     db.session.commit()
     flash(f'Dodano {added} dni ({date_from.strftime("%d.%m.%Y")} – {date_to.strftime("%d.%m.%Y")}).', 'success')
     return redirect(url_for('dashboard.index'))
 
 
-def renumber_vacations(user_id, year):
-    """Przelicza numery dni urlopowych (vacation + on_demand) dla danego roku."""
-    vacation_entries = (
-        WorkEntry.query
-        .filter(
-            WorkEntry.user_id == user_id,
-            WorkEntry.entry_type.in_(['vacation', 'on_demand']),
-            db.extract('year', WorkEntry.date) == year,
-        )
-        .order_by(WorkEntry.date.asc())
-        .all()
-    )
-    for i, e in enumerate(vacation_entries, start=1):
-        e.vacation_day_number = i
+def renumber_vacations(user_id, year=None):
+    """Przelicza numery dni urlopowych (vacation + on_demand) dla wszystkich pul konta.
+    Dni numerowane są po kolei w obrębie puli roku. Pierwsze dni roku, które zużywają przeniesiony
+    zaległy urlop (do 30.09), kontynuują numerację poprzedniego roku — np. 26. dzień po 25 użytych.
+    Parametr year zostaje dla zgodności wywołań: zmiana w jednym roku wpływa na przeniesienie do kolejnych."""
+    from datetime import date as _date
+    from wlogio_app.calculator import _carry_into, pool_year_of
+    db.session.flush()
+    entries = (WorkEntry.query
+               .filter(WorkEntry.user_id == user_id, WorkEntry.entry_type.in_(['vacation', 'on_demand']))
+               .order_by(WorkEntry.date.asc()).all())
+    pools = {}
+    for e in entries:
+        pools.setdefault(pool_year_of(e), []).append(e)
+    for y in sorted(pools):
+        ents = pools[y]
+        prev_used = len(pools.get(y - 1, []))
+        carry = _carry_into(user_id, y, db.session) if prev_used else 0
+        early = sum(1 for e in ents if e.date <= _date(y, 9, 30))
+        m = min(carry, early)
+        for i, e in enumerate(ents):
+            e.vacation_day_number = prev_used + i + 1 if i < m else i - m + 1
 
 
 @entries_bp.route('/edit/<int:entry_id>', methods=['GET', 'POST'])
@@ -548,10 +565,11 @@ def edit(entry_id):
 
         entry.notes = request.form.get('notes', '').strip() or None
 
-        needs_renumber = (was_vacation != is_vacation)
-        if needs_renumber:
+        if not is_vacation:
+            entry.pool_year = None
+        if was_vacation or is_vacation:
             db.session.flush()
-            renumber_vacations(target.id, entry_year)
+            renumber_vacations(target.id)
 
         db.session.commit()
 

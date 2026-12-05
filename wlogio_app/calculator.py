@@ -357,16 +357,19 @@ def apply_deductions(gross, deductions):
 
 def calculate_vacation_used(user_id, year, db_session):
     from wlogio_app.models import WorkEntry
-    from sqlalchemy import extract
+    from sqlalchemy import extract, or_
 
     entries = db_session.query(WorkEntry).filter(
         WorkEntry.user_id == user_id,
-        extract('year', WorkEntry.date) == year,
+        or_(extract('year', WorkEntry.date) == year, WorkEntry.pool_year == year),
         WorkEntry.entry_type.in_([
             'vacation', 'on_demand', 'work',
             'care_leave', 'force_majeure', 'child_care',
         ])
     ).all()
+    # urlop wypoczynkowy liczy się wg roku puli (zapożyczenie), pozostałe rodzaje wg daty
+    entries = [e for e in entries
+               if (pool_year_of(e) if e.entry_type in ('vacation', 'on_demand') else e.date.year) == year]
 
     used_vacation  = sum(1 for e in entries if e.entry_type == 'vacation')
     used_on_demand = sum(1 for e in entries if e.entry_type == 'on_demand')
@@ -426,15 +429,20 @@ def _year_has_entries(user_id, year, db_session):
     ).first() is not None
 
 
+def pool_year_of(entry):
+    """Rok puli urlopowej, z której pobrano dzień: pool_year (zapożyczenie) lub rok daty wpisu."""
+    return entry.pool_year or entry.date.year
+
+
 def _vacation_used_until(user_id, year, db_session, until=None):
-    """Dni urlopu wypoczynkowego (wraz z 'na żądanie') w roku, opcjonalnie do daty włącznie."""
+    """Dni urlopu wypoczynkowego (wraz z 'na żądanie') pobrane z puli roku, opcjonalnie do daty włącznie."""
     from wlogio_app.models import WorkEntry
-    q = db_session.query(WorkEntry.id).filter(
+    from sqlalchemy import extract, or_
+    rows = db_session.query(WorkEntry).filter(
         WorkEntry.user_id == user_id,
-        WorkEntry.date >= date(year, 1, 1),
-        WorkEntry.date <= (until or date(year, 12, 31)),
-        WorkEntry.entry_type.in_(['vacation', 'on_demand']))
-    return q.count()
+        WorkEntry.entry_type.in_(['vacation', 'on_demand']),
+        or_(extract('year', WorkEntry.date) == year, WorkEntry.pool_year == year)).all()
+    return sum(1 for e in rows if pool_year_of(e) == year and (until is None or e.date <= until))
 
 
 def effective_carry(balance, db_session, today=None):
@@ -487,6 +495,71 @@ def get_or_create_vacation_balance(user_id, db_session, year=None):
     db_session.add(balance)
     db_session.commit()
     return balance
+
+
+class VacationPlanner:
+    """Przydział dni zakresu do pul urlopowych bez zapisu do bazy.
+    Uwzględnia, że dni dodane w roku N zmniejszają przeniesienie do N+1 (liczone tak jak _carry_into)."""
+
+    def __init__(self, user_id, db_session):
+        self.uid, self.db = user_id, db_session
+        self.extra = []              # (data, rok puli) dni dodane w tej symulacji
+        self._rows, self._used, self._used_sep, self._has = {}, {}, {}, {}
+
+    def _row(self, year):
+        from wlogio_app.models import VacationBalance
+        if year not in self._rows:
+            self._rows[year] = self.db.query(VacationBalance).filter_by(user_id=self.uid, year=year).first()
+        return self._rows[year]
+
+    def _base(self, year):
+        from wlogio_app.models import VacationBalance
+        row = self._row(year)
+        if row:
+            return row.vacation_total - row.carry_over
+        last = (self.db.query(VacationBalance)
+                .filter(VacationBalance.user_id == self.uid, VacationBalance.year < year)
+                .order_by(VacationBalance.year.desc()).first())
+        return max(0, last.vacation_total - last.carry_over) if last else VACATION_DEFAULTS['vacation_total']
+
+    def _used_now(self, year, sep=False):
+        cache = self._used_sep if sep else self._used
+        if year not in cache:
+            cache[year] = _vacation_used_until(self.uid, year, self.db, date(year, 9, 30) if sep else None)
+        return cache[year] + sum(1 for d, py in self.extra if py == year and (not sep or d <= date(year, 9, 30)))
+
+    def _has_entries(self, year):
+        if year not in self._has:
+            self._has[year] = _year_has_entries(self.uid, year, self.db)
+        return self._has[year] or any(d.year == year for d, _ in self.extra)
+
+    def _carry(self, year, depth=0):
+        prev = self._row(year - 1)
+        if not prev or depth > 30 or not self._has_entries(year - 1):
+            return 0
+        return max(0, self._base(year - 1) + self._effective_carry(year - 1, depth + 1) - self._used_now(year - 1))
+
+    def _effective_carry(self, year, depth=0):
+        carry = self._carry(year, depth)
+        if date.today() <= date(year, 9, 30):
+            return carry
+        return min(carry, self._used_now(year, sep=True))
+
+    def remaining(self, year):
+        return self._base(year) + self._effective_carry(year) - self._used_now(year)
+
+    def allocate(self, days, borrow=False):
+        """Lista (data, typ, rok_puli) dla kolejnych dni: 'vacation', a gdy pula roku jest wyczerpana —
+        z puli następnego roku (borrow) albo 'unpaid'."""
+        result = []
+        for d in days:
+            if self.remaining(d.year) > 0:
+                self.extra.append((d, d.year)); result.append((d, 'vacation', None))
+            elif borrow and self.remaining(d.year + 1) > 0:
+                self.extra.append((d, d.year + 1)); result.append((d, 'vacation', d.year + 1))
+            else:
+                result.append((d, 'unpaid', None))
+        return result
 
 
 def vacation_pool(user_id, year, db_session):
