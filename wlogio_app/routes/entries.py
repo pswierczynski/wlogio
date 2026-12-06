@@ -261,22 +261,30 @@ def range_preview():
     today = date.today()
 
     if range_type == 'vacation':
-        borrow = bool(data.get('borrow'))
-        plan = VacationPlanner(target.id, db.session).allocate(working_days, borrow=borrow)
-        unpaid_days = sum(1 for _d, t, _p in plan if t == 'unpaid')
-        borrowable = 0
-        if unpaid_days and not borrow:
-            plan_b = VacationPlanner(target.id, db.session).allocate(working_days, borrow=True)
-            borrowable = unpaid_days - sum(1 for _d, t, _p in plan_b if t == 'unpaid')
-        days_detail = [{'date': d.strftime('%d.%m.%Y'), 'type': t, 'borrowed': p is not None}
+        def run(mode):
+            return VacationPlanner(target.id, db.session).allocate(working_days, overflow=mode)
+        count_unpaid = lambda plan: sum(1 for _d, t, _p in plan if t == 'unpaid')
+        plan_default, plan_unpaid, plan_pool = run(None), run('unpaid'), run('pool')
+        # wybór pojawia się, gdy część dni można pokryć z puli kolejnego roku zamiast jako bezpłatne
+        borrowable = count_unpaid(plan_unpaid) - count_unpaid(plan_pool)
+        default_mode = 'pool' if count_unpaid(plan_default) == count_unpaid(plan_pool) else 'unpaid'
+        mode = data.get('overflow') if data.get('overflow') in ('pool', 'unpaid') else default_mode
+        plan = {'pool': plan_pool, 'unpaid': plan_unpaid}[mode] if borrowable > 0 else plan_default
+        unpaid_dates = {d for d, t, _p in plan_unpaid if t == 'unpaid'}
+        pool_years = [(p or d.year) for d, t, p in plan_pool if t == 'vacation' and d in unpaid_dates]
+        unpaid_days = count_unpaid(plan)
+        days_detail = [{'date': d.strftime('%d.%m.%Y'), 'type': t,
+                        'from_pool_year': (p or d.year) if (borrowable > 0 and d in unpaid_dates and t == 'vacation') else None}
                        for d, t, p in plan]
         return jsonify({
             'ok': True,
             'total_days': len(plan),
             'vacation_days': len(plan) - unpaid_days,
             'unpaid_days': unpaid_days,
-            'borrowed_days': sum(1 for _d, _t, p in plan if p is not None),
+            'choice': borrowable > 0,
+            'overflow': mode,
             'borrowable_days': borrowable,
+            'overflow_year': pool_years[0] if pool_years else None,
             'skipped_days': (date_to - date_from).days + 1 - len(working_days),
             'days': days_detail,
         })
@@ -399,8 +407,9 @@ def add_range():
 
     plan = {}
     if range_type == 'vacation':
-        borrow = request.form.get('borrow') == '1'
-        plan = {d: (t, p) for d, t, p in VacationPlanner(target.id, db.session).allocate(working_days, borrow=borrow)}
+        overflow = request.form.get('overflow')
+        overflow = overflow if overflow in ('pool', 'unpaid') else None
+        plan = {d: (t, p) for d, t, p in VacationPlanner(target.id, db.session).allocate(working_days, overflow=overflow)}
 
     added = 0
     new_months = {}   # miesiące rozliczeniowe, które przed tym zakresem były puste: (rok, mies) -> config

@@ -548,14 +548,20 @@ class VacationPlanner:
     def remaining(self, year):
         return self._base(year) + self._effective_carry(year) - self._used_now(year)
 
-    def allocate(self, days, borrow=False):
-        """Lista (data, typ, rok_puli) dla kolejnych dni: 'vacation', a gdy pula roku jest wyczerpana —
-        z puli następnego roku (borrow) albo 'unpaid'."""
+    def allocate(self, days, overflow=None):
+        """Lista (data, typ, rok_puli) dla kolejnych dni zakresu.
+        Dzień pobiera z puli swojego roku. Brak limitu (nadmiar):
+          overflow=None     — dzień z roku z wyczerpaną pulą jest 'unpaid'; dni późniejszych lat biorą z własnej puli,
+          overflow='pool'   — dzień z roku z wyczerpaną pulą zapożycza z puli następnego roku,
+          overflow='unpaid' — dni późniejszych lat, gdy pula roku początku zakresu jest już wyczerpana, też są 'unpaid'."""
         result = []
+        y0 = days[0].year if days else None
         for d in days:
-            if self.remaining(d.year) > 0:
+            if overflow == 'unpaid' and d.year > y0 and self.remaining(y0) <= 0:
+                result.append((d, 'unpaid', None))
+            elif self.remaining(d.year) > 0:
                 self.extra.append((d, d.year)); result.append((d, 'vacation', None))
-            elif borrow and self.remaining(d.year + 1) > 0:
+            elif overflow == 'pool' and self.remaining(d.year + 1) > 0:
                 self.extra.append((d, d.year + 1)); result.append((d, 'vacation', d.year + 1))
             else:
                 result.append((d, 'unpaid', None))
