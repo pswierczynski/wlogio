@@ -15,7 +15,7 @@
         <div class="card-body gap-5 p-4 sm:p-8">
             <form method="POST"
                   action="{% if entry %}{{ url_for('entries.edit', entry_id=entry.id) }}{% else %}{{ url_for('entries.add') }}{% endif %}"
-                  x-init="$watch('dateFrom', v => { if (!typeAllowed(v)) { entryType = remoteAllowed(v) ? 'remote' : 'vacation'; onEntryTypeChange(); } }); if (!typeAllowed(dateFrom)) { entryType = remoteAllowed(dateFrom) ? 'remote' : 'vacation'; onEntryTypeChange(); }"
+                  x-init="$watch('dateFrom', v => { if (!typeAllowed(v)) { entryType = remoteAllowed(v) ? 'remote' : 'vacation'; onEntryTypeChange(); } }); if (!typeAllowed(dateFrom)) { entryType = remoteAllowed(dateFrom) ? 'remote' : 'vacation'; onEntryTypeChange(); } fetchSingle();"
                   x-data="{
                     employeeMode: {{ 'true' if employee_mode else 'false' }},
                     employeeToday: '{{ employee_today or '' }}',
@@ -61,15 +61,43 @@
                     previewError: null,
                     rangeConfirmed: false,
                     overflow: null,
+                    single: null,
+                    singleOverflow: null,
                     remainingVacation: {{ remaining_vacation }},
 
                     isRangeType() {
                         return (this.entryType === 'vacation' || this.entryType === 'unpaid' || this.entryType === 'sick_leave' || this.entryType === 'care_leave') && !{{ 'true' if entry else 'false' }};
                     },
 
+                    /* Pojedynczy dzień urlopu: pula roku daty i ewentualny wybór (bezpłatny / z puli kolejnego roku) */
+                    async fetchSingle() {
+                        this.single = null;
+                        if ({{ 'true' if entry else 'false' }} || this.entryType !== 'vacation' || this.rangeMode !== 'single' || !this.dateFrom) return;
+                        const sent = this.dateFrom;
+                        try {
+                            const r = await fetch('{{ url_for('entries.vacation_check') }}', {
+                                method: 'POST',
+                                headers: {'Content-Type': 'application/json'},
+                                body: JSON.stringify({date: sent, overflow: this.singleOverflow})
+                            });
+                            const d = await r.json();
+                            if (d.ok && sent === this.dateFrom && this.entryType === 'vacation' && this.rangeMode === 'single') this.single = d;
+                        } catch (e) { /* bez podglądu — zapis i tak liczy pulę po stronie serwera */ }
+                    },
+
+                    /* Najpóźniejsza data końcowa zakresu (limit dni kalendarzowych) */
+                    maxTo() {
+                        if (!this.dateFrom) return null;
+                        const d = new Date(this.dateFrom + 'T12:00:00');
+                        d.setDate(d.getDate() + (this.entryType === 'sick_leave' ? 366 : 93) - 1);
+                        return d.toISOString().slice(0, 10);
+                    },
+
                     onEntryTypeChange() {
                         this.rangeMode = 'single';
                         this.overflow = null;
+                        this.singleOverflow = null;
+                        this.fetchSingle();
                         this.preview = null;
                         this.previewError = null;
                         this.rangeConfirmed = false;
@@ -78,6 +106,8 @@
 
                     onRangeModeChange() {
                         this.overflow = null;
+                        this.singleOverflow = null;
+                        this.fetchSingle();
                         this.preview = null;
                         this.previewError = null;
                         this.rangeConfirmed = false;
@@ -263,7 +293,7 @@
                     </label>
                     <input type="date" name="date" id="date_from_field" required x-model="dateFrom"
                            :min="employeeMode ? employeeToday : null"
-                           @change="if (isRangeType() && rangeMode === 'range') fetchPreview()"
+                           @change="if (isRangeType() && rangeMode === 'range') fetchPreview(); singleOverflow = null; fetchSingle()"
                            class="input input-bordered w-full"/>
                 </div>
                 {% endif %}
@@ -325,7 +355,8 @@
                         <div class="form-control">
                             <label class="label"><span class="label-text font-medium">Do (data końcowa)</span></label>
                             <input type="date" x-model="dateTo"
-                                   :min="employeeMode ? employeeToday : null"
+                                   :min="employeeMode ? employeeToday : dateFrom"
+                                   :max="maxTo()"
                                    @change="fetchPreview()"
                                    class="input input-bordered w-full"/>
                         </div>
@@ -338,7 +369,8 @@
                                       d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                             </svg>
                             <span class="text-base-content/60">
-                                Dostępnych urlopów: <strong x-text="remainingVacation"></strong> dni.
+                                Dostępnych urlopów<span x-show="preview"> w <span x-text="preview && preview.pool_year"></span></span>:
+                                <strong x-text="preview ? preview.pool_remaining : remainingVacation"></strong> dni.
                             </span>
                         </div>
 
@@ -430,11 +462,41 @@
                             <input type="hidden" name="date_from" :value="dateFrom"/>
                             <input type="hidden" name="date_to"   :value="dateTo"/>
                             <input type="hidden" name="range_type" :value="entryType"/>
-                            <input type="hidden" name="overflow" :value="preview && preview.choice ? preview.overflow : ''"/>
+                            <input type="hidden" name="overflow" :disabled="rangeMode !== 'range'" :value="preview && preview.choice ? preview.overflow : ''"/>
 
                         </div>
                     </div>
 
+
+                    <!-- Pojedynczy dzień urlopu: pula roku daty i wybór dla dnia ponad limit -->
+                    <div x-show="rangeMode === 'single' && entryType === 'vacation' && single" x-cloak
+                         class="alert py-3 text-sm bg-base-200 border-base-300 text-left flex flex-col items-start gap-2">
+                        <span class="text-base-content/60">
+                            Dostępnych urlopów w <span x-text="single && single.pool_year"></span>:
+                            <strong x-text="single && single.pool_remaining"></strong> dni.
+                        </span>
+                        <span x-show="single && single.unpaid && !single.choice" class="font-medium" style="color:#E63946;">
+                            Pula <span x-text="single && single.pool_year"></span> jest wyczerpana — dzień zostanie dodany jako urlop bezpłatny.
+                        </span>
+                        <template x-if="single && single.choice">
+                            <div class="flex flex-col gap-1.5">
+                                <div class="text-xs font-semibold uppercase tracking-wide text-base-content/50">Dzień ponad limit puli</div>
+                                <label class="flex items-center gap-2 cursor-pointer select-none">
+                                    <input type="radio" class="radio radio-primary radio-sm" style="border-color:#6B7280"
+                                           :checked="single.overflow === 'unpaid'"
+                                           @change="if (single.overflow !== 'unpaid') { singleOverflow = 'unpaid'; fetchSingle(); }"/>
+                                    <span>Dodaj jako urlop bezpłatny</span>
+                                </label>
+                                <label class="flex items-center gap-2 cursor-pointer select-none">
+                                    <input type="radio" class="radio radio-primary radio-sm" style="border-color:#6B7280"
+                                           :checked="single.overflow === 'pool'"
+                                           @change="if (single.overflow !== 'pool') { singleOverflow = 'pool'; fetchSingle(); }"/>
+                                    <span>Pokryj z puli urlopu <span x-text="single.overflow_year"></span></span>
+                                </label>
+                            </div>
+                        </template>
+                        <input type="hidden" name="overflow" :disabled="!(single && single.choice)" :value="single && single.choice ? single.overflow : ''"/>
+                    </div>
                 </div>
 
                 <!-- GODZINY PRACY (tylko work) -->
@@ -546,7 +608,7 @@
                 </div>
 
                 <!-- INFO urlop / na żądanie -->
-                <div x-show="entryType === 'vacation' || entryType === 'on_demand'" x-cloak>
+                <div x-show="entryType === 'on_demand' || (entryType === 'vacation' && !(single && (single.unpaid || (single.choice && single.overflow === 'pool') || single.pool_year !== {{ today[:4] }})))" x-cloak>
                     <div class="alert alert-info py-3 mt-4 mb-3 text-left flex flex-row items-center gap-2">
                         <div class="text-sm">
                             Numer dnia urlopowego: <strong>{{ next_vacation }}</strong>

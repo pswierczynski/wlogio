@@ -504,7 +504,7 @@ class VacationPlanner:
     def __init__(self, user_id, db_session):
         self.uid, self.db = user_id, db_session
         self.extra = []              # (data, rok puli) dni dodane w tej symulacji
-        self._rows, self._used, self._used_sep, self._has = {}, {}, {}, {}
+        self._rows, self._used, self._used_sep, self._has, self._bases = {}, {}, {}, {}, {}
 
     def _row(self, year):
         from wlogio_app.models import VacationBalance
@@ -513,14 +513,18 @@ class VacationPlanner:
         return self._rows[year]
 
     def _base(self, year):
-        from wlogio_app.models import VacationBalance
-        row = self._row(year)
-        if row:
-            return row.vacation_total - row.carry_over
-        last = (self.db.query(VacationBalance)
-                .filter(VacationBalance.user_id == self.uid, VacationBalance.year < year)
-                .order_by(VacationBalance.year.desc()).first())
-        return max(0, last.vacation_total - last.carry_over) if last else VACATION_DEFAULTS['vacation_total']
+        if year not in self._bases:
+            from wlogio_app.models import VacationBalance
+            row = self._row(year)
+            if row:
+                self._bases[year] = row.vacation_total - row.carry_over
+            else:
+                last = (self.db.query(VacationBalance)
+                        .filter(VacationBalance.user_id == self.uid, VacationBalance.year < year)
+                        .order_by(VacationBalance.year.desc()).first())
+                self._bases[year] = (max(0, last.vacation_total - last.carry_over) if last
+                                     else VACATION_DEFAULTS['vacation_total'])
+        return self._bases[year]
 
     def _used_now(self, year, sep=False):
         cache = self._used_sep if sep else self._used

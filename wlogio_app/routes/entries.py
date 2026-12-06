@@ -93,6 +93,62 @@ def get_working_days_in_range(user_id, date_from, date_to):
     return days
 
 
+# Maksymalna długość zakresu w dniach kalendarzowych (zwolnienie lekarskie bywa długie)
+RANGE_MAX_DAYS = {'sick_leave': 366}
+RANGE_MAX_DEFAULT = 93
+
+
+def _range_too_long(range_type, date_from, date_to):
+    limit = RANGE_MAX_DAYS.get(range_type, RANGE_MAX_DEFAULT)
+    if (date_to - date_from).days + 1 > limit:
+        return f'Zakres nie może przekraczać {limit} dni kalendarzowych.'
+    return None
+
+
+def vacation_choice(target_id, days, overflow):
+    """Przydział dni urlopu do pul + informacja o wyborze 'bezpłatny / z puli kolejnego roku'.
+    Wariantów 'pool'/'unpaid' nie liczy, gdy plan domyślny mieści się w puli roku początku."""
+    planner = VacationPlanner(target_id, db.session)
+    y0 = days[0].year
+    pool_remaining = planner.remaining(y0)
+    plan_default = planner.allocate(days)
+    count_unpaid = lambda plan: sum(1 for _d, t, _p in plan if t == 'unpaid')
+    needs_variants = count_unpaid(plan_default) > 0 or (days[-1].year > y0 and planner.remaining(y0) <= 0)
+    info = {'pool_year': y0, 'pool_remaining': pool_remaining, 'choice': False, 'overflow': None,
+            'borrowable_days': 0, 'overflow_year': None}
+    plan = plan_default
+    if needs_variants:
+        plan_unpaid = VacationPlanner(target_id, db.session).allocate(days, overflow='unpaid')
+        plan_pool = VacationPlanner(target_id, db.session).allocate(days, overflow='pool')
+        borrowable = count_unpaid(plan_unpaid) - count_unpaid(plan_pool)
+        if borrowable > 0:
+            default_mode = 'pool' if count_unpaid(plan_default) == count_unpaid(plan_pool) else 'unpaid'
+            mode = overflow if overflow in ('pool', 'unpaid') else default_mode
+            plan = plan_pool if mode == 'pool' else plan_unpaid
+            unpaid_dates = {d for d, t, _p in plan_unpaid if t == 'unpaid'}
+            years = [(p or d.year) for d, t, p in plan_pool if t == 'vacation' and d in unpaid_dates]
+            info.update(choice=True, overflow=mode, borrowable_days=borrowable,
+                        overflow_year=years[0] if years else None, unpaid_dates=unpaid_dates)
+    return plan, info
+
+
+@entries_bp.route('/vacation-check', methods=['POST'])
+@login_required
+def vacation_check():
+    """Podgląd dla pojedynczego dnia urlopu: pula roku daty i ewentualny wybór (JSON)."""
+    target, resp = require_entry_user()
+    if resp:
+        return jsonify({'ok': False, 'error': 'Brak uprawnień.'}), 403
+    data = request.get_json() or {}
+    try:
+        d = datetime.strptime(data.get('date', ''), '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'ok': False, 'error': 'Nieprawidłowy format daty.'}), 400
+    plan, info = vacation_choice(target.id, [d], data.get('overflow'))
+    info.pop('unpaid_dates', None)
+    return jsonify({'ok': True, 'unpaid': plan[0][1] == 'unpaid', **info})
+
+
 @entries_bp.route('/add', methods=['GET', 'POST'])
 @login_required
 def add():
@@ -148,12 +204,20 @@ def add():
         month_cfg = get_or_create_month_config(target.id, billing_year, billing_month)
         first_in_month = month_is_empty(target.id, billing_year, billing_month)
 
+        pool_year = None
+        if entry_type == 'vacation':
+            # pula roku daty; po jej wyczerpaniu: bezpłatny albo zapożyczenie z puli kolejnego roku (wybór w formularzu)
+            overflow = request.form.get('overflow')
+            plan, _info = vacation_choice(target.id, [entry_date], overflow if overflow in ('pool', 'unpaid') else None)
+            entry_type, pool_year = plan[0][1], plan[0][2]
+
         entry = WorkEntry(
             user_id=target.id,
             date=entry_date,
             billing_year=billing_year,
             billing_month=billing_month,
             entry_type=entry_type,
+            pool_year=pool_year,
         )
 
         if entry_type == 'work':
@@ -180,7 +244,7 @@ def add():
         if first_in_month:
             seed_month_holidays(target.id, billing_year, billing_month, month_cfg)
         if entry_type in ('vacation', 'on_demand'):
-            renumber_vacations(target.id)
+            renumber_vacations(target.id, entry_date.year)
         db.session.commit()
 
         flash(f'Dodano wpis dla {entry_date.strftime("%d.%m.%Y")}.', 'success')
@@ -229,8 +293,9 @@ def range_preview():
     if date_from > date_to:
         return jsonify({'ok': False, 'error': 'Data początkowa musi być wcześniejsza niż końcowa.'}), 400
 
-    if (date_to - date_from).days > 365:
-        return jsonify({'ok': False, 'error': 'Zakres nie może przekraczać 365 dni.'}), 400
+    err = _range_too_long(range_type, date_from, date_to)
+    if err:
+        return jsonify({'ok': False, 'error': err}), 400
 
     working_days = get_working_days_in_range(target.id, date_from, date_to)
 
@@ -261,30 +326,18 @@ def range_preview():
     today = date.today()
 
     if range_type == 'vacation':
-        def run(mode):
-            return VacationPlanner(target.id, db.session).allocate(working_days, overflow=mode)
-        count_unpaid = lambda plan: sum(1 for _d, t, _p in plan if t == 'unpaid')
-        plan_default, plan_unpaid, plan_pool = run(None), run('unpaid'), run('pool')
-        # wybór pojawia się, gdy część dni można pokryć z puli kolejnego roku zamiast jako bezpłatne
-        borrowable = count_unpaid(plan_unpaid) - count_unpaid(plan_pool)
-        default_mode = 'pool' if count_unpaid(plan_default) == count_unpaid(plan_pool) else 'unpaid'
-        mode = data.get('overflow') if data.get('overflow') in ('pool', 'unpaid') else default_mode
-        plan = {'pool': plan_pool, 'unpaid': plan_unpaid}[mode] if borrowable > 0 else plan_default
-        unpaid_dates = {d for d, t, _p in plan_unpaid if t == 'unpaid'}
-        pool_years = [(p or d.year) for d, t, p in plan_pool if t == 'vacation' and d in unpaid_dates]
-        unpaid_days = count_unpaid(plan)
+        plan, info = vacation_choice(target.id, working_days, data.get('overflow'))
+        unpaid_dates = info.pop('unpaid_dates', set())
+        unpaid_days = sum(1 for _d, t, _p in plan if t == 'unpaid')
         days_detail = [{'date': d.strftime('%d.%m.%Y'), 'type': t,
-                        'from_pool_year': (p or d.year) if (borrowable > 0 and d in unpaid_dates and t == 'vacation') else None}
+                        'from_pool_year': (p or d.year) if (info['choice'] and d in unpaid_dates and t == 'vacation') else None}
                        for d, t, p in plan]
         return jsonify({
             'ok': True,
             'total_days': len(plan),
             'vacation_days': len(plan) - unpaid_days,
             'unpaid_days': unpaid_days,
-            'choice': borrowable > 0,
-            'overflow': mode,
-            'borrowable_days': borrowable,
-            'overflow_year': pool_years[0] if pool_years else None,
+            **info,
             'skipped_days': (date_to - date_from).days + 1 - len(working_days),
             'days': days_detail,
         })
@@ -364,6 +417,11 @@ def add_range():
         date_to   = datetime.strptime(date_to_str,   '%Y-%m-%d').date()
     except ValueError:
         flash('Nieprawidłowy format daty.', 'error')
+        return redirect(url_for('entries.add'))
+
+    err = _range_too_long(range_type, date_from, date_to)
+    if err:
+        flash(err, 'error')
         return redirect(url_for('entries.add'))
 
     if date_from > date_to:
@@ -457,17 +515,18 @@ def add_range():
         seed_month_holidays(target.id, by, bm, cfg)
 
     db.session.flush()
-    renumber_vacations(target.id)
+    renumber_vacations(target.id, working_days[0].year)
     db.session.commit()
     flash(f'Dodano {added} dni ({date_from.strftime("%d.%m.%Y")} – {date_to.strftime("%d.%m.%Y")}).', 'success')
     return redirect(url_for('dashboard.index'))
 
 
-def renumber_vacations(user_id, year=None):
+def renumber_vacations(user_id, year=None):  # year = najwcześniejszy rok zmiany; wcześniejsze pule zostają nietknięte
     """Przelicza numery dni urlopowych (vacation + on_demand) dla wszystkich pul konta.
     Dni numerowane są po kolei w obrębie puli roku. Pierwsze dni roku, które zużywają przeniesiony
     zaległy urlop (do 30.09), kontynuują numerację poprzedniego roku — np. 26. dzień po 25 użytych.
-    Parametr year zostaje dla zgodności wywołań: zmiana w jednym roku wpływa na przeniesienie do kolejnych."""
+    Przeliczane są tylko pule od roku year w górę (zmiana wpływa na przeniesienie do kolejnych lat);
+    wcześniejsze lata zostają bez zmian. Bez year — wszystkie pule."""
     from datetime import date as _date
     from wlogio_app.calculator import _carry_into, pool_year_of
     db.session.flush()
@@ -478,6 +537,8 @@ def renumber_vacations(user_id, year=None):
     for e in entries:
         pools.setdefault(pool_year_of(e), []).append(e)
     for y in sorted(pools):
+        if year and y < year:
+            continue
         ents = pools[y]
         prev_used = len(pools.get(y - 1, []))
         carry = _carry_into(user_id, y, db.session) if prev_used else 0
@@ -578,7 +639,7 @@ def edit(entry_id):
             entry.pool_year = None
         if was_vacation or is_vacation:
             db.session.flush()
-            renumber_vacations(target.id)
+            renumber_vacations(target.id, min(entry_year, entry.date.year))
 
         db.session.commit()
 
