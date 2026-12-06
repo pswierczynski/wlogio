@@ -33,17 +33,17 @@
     .emp-group-body { display: flex; flex-direction: column; background: oklch(var(--b2)); }
     .emp-row { background: oklch(var(--b1)); background-clip: padding-box; border-bottom: 3px solid transparent; }
     .emp-row:last-child { border-bottom: 0; }
-    /* Układ jednolinijkowy (xl): pasek 57 px + odstęp 3 px = okres 60 px (całkowita liczba pikseli ekranu
+    /* Układ jednolinijkowy (od 1440 px szer. okna; treść ma wtedy 1120 px): pasek 57 px + odstęp 3 px = okres 60 px (całkowita liczba pikseli ekranu
        przy zoomie 90/110/125/150/175/200%) — wszystkie odstępy między paskami są wtedy identyczne. */
-    @media (min-width: 1280px) {
+    @media (min-width: 1440px) {
         .emp-row { height: 60px; }
         .emp-row:last-child { height: 57px; }
     }
-    /* Przerwa tylko gdy była: bez niej komórka znika (mobile) albo zostaje pusta, by kolumny się nie przesuwały (xl) */
+    /* Przerwa tylko gdy była: bez niej komórka znika (mobile) albo zostaje pusta, by kolumny się nie przesuwały (układ jednolinijkowy) */
     .emp-break-cell.emp-nobreak { display: none; }
     /* Telefon: w jednym wierszu tylko Zarobione, Prognoza i Przepracowane — bez przerwy i stawki */
     @media (max-width: 767px) { .emp-break-cell { display: none !important; } }
-    @media (min-width: 1280px) { .emp-break-cell.emp-nobreak { display: block; visibility: hidden; } }
+    @media (min-width: 1440px) { .emp-break-cell.emp-nobreak { display: block; visibility: hidden; } }
     .emp-badge-missing { background-color: oklch(var(--er)); }
     .emp-badge-hidden { display: none; }
     .emp-badge svg { width: 14px; height: 14px; }
@@ -94,13 +94,13 @@
 {% endfor %}
 <section class="mb-4" data-emp-group="{{ gkey }}"{% if not group_rows %} hidden{% endif %}>
     <div class="flex items-center gap-2 mb-1.5 px-1">
-        <div class="flex items-center gap-2 xl:w-[268px] xl:shrink-0">
+        <div class="flex items-center gap-2 min-[1440px]:w-[252px] min-[1440px]:shrink-0">
             <span class="inline-block rounded-full" style="width:9px;height:9px;background:{{ gcolor }}"></span>
             <span class="text-sm font-semibold">{{ glabel }}</span>
             <span class="text-xs text-base-content/40" data-emp-group-count>{{ group_rows|length }}</span>
         </div>
-        {# Tytuły kolumn: tylko na xl i tylko w pierwszej widocznej sekcji (patrz CSS .emp-cols) #}
-        <div class="emp-cols hidden xl:flex items-center gap-x-2 text-xs text-base-content/40 whitespace-nowrap" aria-hidden="true">
+        {# Tytuły kolumn: tylko w układzie jednolinijkowym i tylko w pierwszej widocznej sekcji (patrz CSS .emp-cols) #}
+        <div class="emp-cols hidden min-[1440px]:flex items-center gap-x-2 text-xs text-base-content/40 whitespace-nowrap" aria-hidden="true">
             <span class="w-[96px] shrink-0">Przerwa</span>
             <span class="w-[96px] shrink-0">Stawka</span>
             <span class="w-[96px] shrink-0">Zarobione</span>
@@ -115,11 +115,11 @@
     {% set b = fl.badge if fl else None %}
     {% set miss = fl and fl.missing_end %}
     {% set brk_min = fl.break_minutes if fl else 0 %}
-    <div class="emp-row emp-card flex flex-wrap xl:flex-nowrap items-center gap-x-4 xl:gap-x-2 gap-y-5 px-4 py-3 xl:py-2{% if fl and fl.in_work %} emp-card-in-work{% if fl.status == 'break' %} emp-card-on-break{% endif %}{% elif fl and fl.missing_end %} emp-card-missing-end{% endif %}{% if fl and fl.group in ('vacation', 'sick') %} emp-card-{{ fl.group }}{% endif %}"
+    <div class="emp-row emp-card flex flex-wrap min-[1440px]:flex-nowrap items-center gap-x-4 min-[1440px]:gap-x-2 gap-y-5 px-4 py-3 min-[1440px]:py-2{% if fl and fl.in_work %} emp-card-in-work{% if fl.status == 'break' %} emp-card-on-break{% endif %}{% elif fl and fl.missing_end %} emp-card-missing-end{% endif %}{% if fl and fl.group in ('vacation', 'sick') %} emp-card-{{ fl.group }}{% endif %}"
          data-employee-id="{{ employee.id }}" data-order="{{ employees.index(employee) }}"
          data-default-text="Brak aktywności">
 
-        <div class="flex items-center gap-4 min-w-0 flex-1 xl:flex-none xl:w-[256px]">
+        <div class="flex items-center gap-4 min-w-0 flex-1 min-[1440px]:flex-none min-[1440px]:w-[240px]">
             {% if employee.avatar %}
             <div data-emp-avatar class="w-9 h-9 rounded-full overflow-hidden shrink-0 emp-ring-{{ fl.group if fl and fl.group in ('vacation', 'sick') else (fl.status if fl else 'idle') }}">
                 <img src="{{ employee.avatar }}" alt="" class="w-full h-full object-cover"/>
@@ -136,25 +136,25 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-3 md:grid-cols-6 gap-x-4 gap-y-3 w-full order-3 xl:order-none xl:contents">
-            <div class="text-sm emp-break-cell whitespace-nowrap xl:w-[96px] xl:shrink-0{% if not brk_min %} emp-nobreak{% endif %}">
-                <span class="xl:hidden block text-xs text-base-content/50">Przerwa</span>
+        <div class="grid grid-cols-3 md:grid-cols-6 gap-x-4 gap-y-3 w-full order-3 min-[1440px]:order-none min-[1440px]:contents">
+            <div class="text-sm emp-break-cell whitespace-nowrap min-[1440px]:w-[96px] min-[1440px]:shrink-0{% if not brk_min %} emp-nobreak{% endif %}">
+                <span class="min-[1440px]:hidden block text-xs text-base-content/50">Przerwa</span>
                 <span data-emp-break>{{ brk_min }} min</span>
             </div>
-            <div class="hidden md:block text-sm text-base-content/70 whitespace-nowrap xl:w-[96px] xl:shrink-0">
-                <span class="xl:hidden block text-xs text-base-content/50">Stawka</span>
+            <div class="hidden md:block text-sm text-base-content/70 whitespace-nowrap min-[1440px]:w-[96px] min-[1440px]:shrink-0">
+                <span class="min-[1440px]:hidden block text-xs text-base-content/50">Stawka</span>
                 {{ format_currency(st.hourly_rate if st and st.hourly_rate else 0) }}/h
             </div>
-            <div class="text-sm whitespace-nowrap xl:w-[96px] xl:shrink-0">
-                <span class="xl:hidden block text-xs text-base-content/50">Zarobione</span>
+            <div class="text-sm whitespace-nowrap min-[1440px]:w-[96px] min-[1440px]:shrink-0">
+                <span class="min-[1440px]:hidden block text-xs text-base-content/50">Zarobione</span>
                 {{ format_currency((st.earned if st and st.earned else 0)) }}
             </div>
-            <div class="text-sm font-semibold whitespace-nowrap xl:w-[96px] xl:shrink-0">
-                <span class="xl:hidden block text-xs font-normal text-base-content/50">Prognoza</span>
+            <div class="text-sm font-semibold whitespace-nowrap min-[1440px]:w-[96px] min-[1440px]:shrink-0">
+                <span class="min-[1440px]:hidden block text-xs font-normal text-base-content/50">Prognoza</span>
                 {{ format_currency(st.forecast if st and st.hourly_rate and st.forecast else 0) }}
             </div>
-            <div class="xl:w-[112px] xl:shrink-0">
-                <span class="xl:hidden block text-xs text-base-content/50">Przepracowane</span>
+            <div class="min-[1440px]:w-[112px] min-[1440px]:shrink-0">
+                <span class="min-[1440px]:hidden block text-xs text-base-content/50">Przepracowane</span>
                 {% if st and st.working_days %}
                 <div class="flex items-center gap-2">
                     <div class="h-1.5 w-[48px] rounded-full bg-base-200 overflow-hidden">
@@ -167,7 +167,7 @@
         </div>
 
         {# Badge: na telefonie w wierszu ze zdjęciem i nazwiskiem (po prawej), na xl przed przyciskami #}
-        <div class="emp-badges order-2 xl:order-none xl:ml-auto xl:mr-4 xl:w-[70px] xl:justify-end">
+        <div class="emp-badges order-2 min-[1440px]:order-none min-[1440px]:ml-auto min-[1440px]:mr-2 min-[1440px]:w-[70px] min-[1440px]:justify-end">
             {# Czerwony badge: minione dni bez godziny zakończenia pracy #}
             <div data-emp-missing class="emp-badge emp-badge-missing{% if not miss %} emp-badge-hidden{% endif %}"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v9"/><path d="M12 19h.01"/></svg></div>
             <div data-emp-badge
@@ -175,8 +175,8 @@
         </div>
         {# Delikatna linia pod wierszem ze zdjęciem, imieniem i badge (tylko na komórce) #}
         <div class="order-2 w-full h-px bg-base-content/10 md:hidden" aria-hidden="true"></div>
-        <div class="flex items-center justify-between w-full order-4 xl:order-none xl:w-auto xl:justify-end xl:gap-1">
-            <form method="POST" action="{{ url_for('dashboard.employee_select', employee_id=employee.id) }}" class="xl:mr-1">
+        <div class="flex items-center justify-between w-full order-4 min-[1440px]:order-none min-[1440px]:w-auto min-[1440px]:justify-end min-[1440px]:gap-1">
+            <form method="POST" action="{{ url_for('dashboard.employee_select', employee_id=employee.id) }}" class="min-[1440px]:mr-1">
                 <button type="submit" class="btn btn-outline btn-neutral btn-sm px-4 whitespace-nowrap">Panel pracy</button>
             </form>
             <div class="flex items-center gap-1">

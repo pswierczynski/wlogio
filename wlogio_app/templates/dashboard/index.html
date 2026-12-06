@@ -130,10 +130,11 @@
                 {% endif %}
             {% endfor %}
             {% set yr_avg = (yr_sal.v / yr_months.v) if yr_months.v > 0 else 0 %}
-            <div class="hidden sm:flex items-center text-xs text-base-content/50">
-                {% if not hide_amounts %}<span class="font-medium text-right" style="width:140px;">{{ format_currency(yr_avg) }}/mies.</span>{% endif %}
-                <span class="text-right" style="width:70px;">{{ "%.0f"|format(yr_h.v) }}h</span>
-                {% if not hide_amounts %}<span class="font-medium text-right" style="width:105px;">{{ format_currency(yr_sal.v) }}</span>{% endif %}
+            {# Te same szerokości kolumn co w paskach miesięcy (godziny / nadgodziny / wynagrodzenie) #}
+            <div class="hidden sm:flex items-center gap-3 text-xs text-base-content/50 tabular-nums">
+                <span class="text-right whitespace-nowrap font-medium" style="width:132px;">{% if not hide_amounts %}{{ format_currency(yr_avg) }}/mies.{% endif %}</span>
+                <span class="text-right whitespace-nowrap" style="width:84px;">{{ "%.0f"|format(yr_h.v) }}h</span>
+                {% if not hide_amounts %}<span class="font-medium text-right whitespace-nowrap" style="width:110px;">{{ format_currency(yr_sal.v) }}</span>{% endif %}
             </div>
         </div>
 
@@ -171,24 +172,27 @@
 
                         <div class="flex items-center gap-2 sm:gap-4 text-sm">
                             {% if month.summary.total_hours > 0 or not month.is_current %}
+                            {# Stałe szerokości kolumn: godziny / norma, nadgodziny, wynagrodzenie — wartości różnej długości nie przesuwają kolumn #}
                             <div class="hidden sm:flex items-center gap-3">
-                                <span class="text-base-content/60 text-xs sm:text-sm">
+                                <span class="text-base-content/60 text-xs sm:text-sm text-right whitespace-nowrap tabular-nums" style="width:132px;">
                                     <span class="font-medium text-base-content">
                                         {{ "%.2f"|format(month.summary.total_hours)|replace('.', ',') }}h
                                     </span>
                                     / {{ "%.0f"|format(month.summary.expected_hours) }}h
                                 </span>
+                                <span class="inline-flex justify-center" style="width:84px;">
                                 {% if month.summary.overtime_hours > 0 %}
-                                <span class="badge badge-sm py-1 h-6 text-white" style="background-color:#16C72E; border-color:#16C72E; padding-right:9px; display:inline-flex; align-items:center; justify-content:center; line-height:1;">
+                                <span class="badge badge-sm py-1 h-6 text-white whitespace-nowrap" style="background-color:#16C72E; border-color:#16C72E; padding-right:9px; display:inline-flex; align-items:center; justify-content:center; line-height:1;">
                                     +{{ "%.2f"|format(month.summary.overtime_hours)|replace('.', ',') }}h
                                 </span>
                                 {% elif month.summary.overtime_hours < 0 %}
-                                <span class="badge badge-error badge-sm py-1 h-6 text-white" style="padding-right:9px; display:inline-flex; align-items:center; justify-content:center; line-height:1;">
+                                <span class="badge badge-error badge-sm py-1 h-6 text-white whitespace-nowrap" style="padding-right:9px; display:inline-flex; align-items:center; justify-content:center; line-height:1;">
                                     {{ "%.2f"|format(month.summary.overtime_hours)|replace('.', ',') }}h
                                 </span>
                                 {% endif %}
+                                </span>
                                 {% if not hide_amounts %}
-                                <span class="font-semibold text-xs sm:text-sm" style="color:#16C72E;">
+                                <span class="font-semibold text-xs sm:text-sm text-right whitespace-nowrap tabular-nums" style="color:#16C72E; width:110px;">
                                     {{ format_currency(month.summary.net_salary) }}
                                 </span>
                                 {% endif %}
