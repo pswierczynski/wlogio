@@ -339,7 +339,6 @@
                             </svg>
                             <span class="text-base-content/60">
                                 Dostępnych urlopów: <strong x-text="remainingVacation"></strong> dni.
-                                Nadmiar zostanie wstawiony jako urlop bezpłatny.
                             </span>
                         </div>
 
@@ -359,9 +358,9 @@
 
                         <div x-show="preview" x-cloak class="flex flex-col gap-3">
 
-                            <div class="alert py-3 text-sm flex flex-row items-center gap-2 text-left"
+                            <div class="alert py-3 text-sm flex flex-row items-start gap-2 text-left"
                                  :class="preview && preview.unpaid_days > 0 && entryType === 'vacation' ? 'alert-warning' : 'alert-success'">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" fill="none"
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0 mt-0.5" fill="none"
                                      viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                           d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -380,6 +379,29 @@
                                             <span x-show="preview.unpaid_days > 0" class="text-warning font-medium">
                                                 <strong x-text="preview.unpaid_days"></strong> dni bezpłatnych (przekroczono limit)
                                             </span>
+                                            <span x-show="preview.borrowed_days > 0" class="font-medium">
+                                                <span x-show="preview.vacation_days > preview.borrowed_days"> (w tym </span><span x-show="preview.vacation_days <= preview.borrowed_days"> (</span><strong x-text="preview.borrowed_days"></strong> z puli następnego roku)
+                                            </span>
+                                        </div>
+                                    </template>
+                                    <template x-if="preview && entryType === 'vacation' && (preview.unpaid_days > 0 || borrow)">
+                                        <div class="mt-2 flex flex-col gap-1.5 ">
+                                            <div class="text-xs font-semibold uppercase tracking-wide text-base-content/50">Dni ponad limit</div>
+                                            <label class="flex items-center gap-2 cursor-pointer select-none">
+                                                <input type="radio" class="radio radio-primary radio-sm" style="border-color:#6B7280" :checked="!borrow"
+                                                       @change="if (borrow) { borrow = false; fetchPreview(); }"/>
+                                                <span>Dodaj jako urlop bezpłatny</span>
+                                            </label>
+                                            <label class="flex items-center gap-2 select-none"
+                                                   :class="(preview?.borrowable_days > 0 || borrow) ? 'cursor-pointer' : 'opacity-50'">
+                                                <input type="radio" class="radio radio-primary radio-sm" style="border-color:#6B7280" :checked="borrow"
+                                                       :disabled="!(preview?.borrowable_days > 0 || borrow)"
+                                                       @change="if (!borrow) { borrow = true; fetchPreview(); }"/>
+                                                <span>Pokryj z puli urlopu następnego roku
+                                                    <span class="text-base-content/60" x-show="preview?.borrowable_days > 0 && !borrow">(do <span x-text="preview?.borrowable_days"></span> dni)</span>
+                                                    <span class="text-base-content/60" x-show="!(preview?.borrowable_days > 0 || borrow)">(brak wolnej puli)</span>
+                                                </span>
+                                            </label>
                                         </div>
                                     </template>
                                 </div>
@@ -401,13 +423,6 @@
                                     </template>
                                 </div>
                             </div>
-
-                            <label x-show="entryType === 'vacation' && preview && (preview.borrowable_days > 0 || borrow)" x-cloak
-                                   class="flex items-start gap-3 cursor-pointer select-none">
-                                <input type="checkbox" class="checkbox checkbox-primary mt-0.5" x-model="borrow" @change="fetchPreview()"/>
-                                <span class="text-sm">Pokryj brakujące dni z puli urlopu następnego roku
-                                    <span class="text-base-content/60" x-show="preview && preview.borrowable_days > 0">(do <span x-text="preview && preview.borrowable_days"></span> dni)</span></span>
-                            </label>
 
                             <label class="flex items-center gap-3 cursor-pointer select-none">
                                 <input type="checkbox" class="checkbox checkbox-primary" x-model="rangeConfirmed"/>
