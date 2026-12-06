@@ -173,8 +173,8 @@
             <div data-emp-badge
                  class="emp-badge {% if b %}emp-badge-t-{{ b }}{% elif miss %}emp-badge-hidden{% else %}emp-badge-empty{% endif %}{% if b and fl and fl.status == 'break' %} emp-badge-on-break{% endif %}">{% if b %}{{ badge_icons[b]|safe }}{% endif %}</div>
         </div>
-        {# Delikatna linia pod wierszem ze zdjęciem, imieniem i badge (tylko na komórce) #}
-        <div class="order-2 w-full h-px bg-base-content/10 md:hidden" aria-hidden="true"></div>
+        {# Delikatna linia pod wierszem ze zdjęciem, imieniem i badge (w układzie wielowierszowym, poniżej 1440 px) #}
+        <div class="order-2 w-full h-px bg-base-content/10 min-[1440px]:hidden" aria-hidden="true"></div>
         <div class="flex items-center justify-between w-full order-4 min-[1440px]:order-none min-[1440px]:w-auto min-[1440px]:justify-end min-[1440px]:gap-1">
             <form method="POST" action="{{ url_for('dashboard.employee_select', employee_id=employee.id) }}" class="min-[1440px]:mr-1">
                 <button type="submit" class="btn btn-outline btn-neutral btn-sm px-4 whitespace-nowrap">Panel pracy</button>
