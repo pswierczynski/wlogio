@@ -13,6 +13,13 @@
 </div>
 {% endmacro %}
 
+{% macro cmp(label, b, year) %}
+{% set d = b.diff %}
+{{ stat(label, ('+' if d > 0 else ('−' if d < 0 else '')) ~ pln(d|abs),
+        (('+' if b.pct > 0 else ('−' if b.pct < 0 else '')) ~ num(b.pct|abs) ~ ' %') if b.pct is not none else None,
+        'text-success' if d > 0 else ('text-error' if d < 0 else '')) }}
+{% endmacro %}
+
 {% block content %}
 <div class="w-full" x-data="analysis()">
     <div class="flex items-center gap-3 mb-6">
@@ -29,7 +36,45 @@
             </p>
             {% endif %}
 
-            {% if stats %}
+            {% if stats and is_company %}
+            <div class="grid gap-3 lg:grid-cols-3">
+                <div class="rounded-xl border border-base-200 px-4 py-2">
+                    <div class="text-xs font-bold uppercase tracking-wide text-base-content/50 pt-2">Średnie</div>
+                    {{ stat('Średnie miesięczne wynagrodzenie w tym roku', pln(stats.avg_this_year) if stats.avg_this_year is not none else None) }}
+                    {{ stat('Średnie miesięczne wynagrodzenie w poprzednim roku', pln(stats.avg_prev_year) if stats.avg_prev_year is not none else None) }}
+                    {{ stat('Średnie wynagrodzenie przez cały okres', pln(stats.avg_all)) }}
+                    {{ stat('Średnia stawka wynagrodzenia', (num(stats.avg_rate) ~ ' zł/h') if stats.avg_rate else None) }}
+                    <div class="h-2"></div>
+                    {{ stat('Średnia miesięcznych potrąceń w tym roku', pln(stats.ded_avg_this_year) if stats.ded_avg_this_year is not none else None) }}
+                    {{ stat('Średnia miesięcznych potrąceń w poprzednim roku', pln(stats.ded_avg_prev_year) if stats.ded_avg_prev_year is not none else None) }}
+                    {{ stat('Średnia miesięcznych potrąceń przez cały okres', pln(stats.ded_avg_all)) }}
+                </div>
+                <div class="rounded-xl border border-base-200 px-4 py-2">
+                    <div class="text-xs font-bold uppercase tracking-wide text-base-content/50 pt-2">Sumy</div>
+                    {{ stat('Suma wynagrodzeń przez cały okres', pln(stats.sum_all)) }}
+                    {{ stat('Suma wynagrodzeń w ' ~ stats.ytd_year ~ ' (do ' ~ stats.ytd_upto ~ ')', pln(stats.ytd.value), 'rok wcześniej: ' ~ pln(stats.ytd.prev)) }}
+                    {{ cmp('Porównanie z tym samym okresem rok wcześniej', stats.ytd) }}
+                    <div class="h-2"></div>
+                    {{ stat('Suma potrąceń przez cały okres', pln(stats.ded_sum_all)) }}
+                    {{ stat('Suma potrąceń w ' ~ stats.ytd_year ~ ' (do ' ~ stats.ytd_upto ~ ')', pln(stats.ded_ytd.value), 'rok wcześniej: ' ~ pln(stats.ded_ytd.prev)) }}
+                    {{ cmp('Porównanie z tym samym okresem rok wcześniej', stats.ded_ytd) }}
+                </div>
+                <div class="rounded-xl border border-base-200 px-4 py-2">
+                    <div class="text-xs font-bold uppercase tracking-wide text-base-content/50 pt-2">Rekordy</div>
+                    {% set r = stats.max_salary %}{{ stat('Najwyższe wynagrodzenie', pln(r.value) if r else None, (r.name ~ ' · ' ~ r.label) if r else None) }}
+                    {% set r = stats.min_salary %}{{ stat('Najniższe wynagrodzenie', pln(r.value) if r else None, (r.name ~ ' · ' ~ r.label) if r else None) }}
+                    {% set r = stats.max_bonus %}{{ stat('Największa premia', pln(r.value) if r else None, (r.name ~ ' · ' ~ r.label) if r else None) }}
+                    {% set r = stats.max_overtime %}{{ stat('Największa ilość nadgodzin w miesiącu', (num(r.value) ~ ' h') if r else None, (r.name ~ ' · ' ~ r.label) if r else None) }}
+                    {% set r = stats.longest_vacation %}{{ stat('Najdłuższy urlop', (r.days ~ ' dni') if r else None, (r.name ~ ' · ' ~ r.range) if r else None) }}
+                    <div class="h-2"></div>
+                    {% set r = stats.sick_most_cur %}{{ stat('Najwięcej zwolnień lekarskich w ' ~ stats.ytd_year ~ ' (do ' ~ stats.ytd_upto ~ ')', (r.days ~ ' dni') if r else None, r.names if r else None) }}
+                    {% set r = stats.sick_most_prev %}{{ stat('Najwięcej zwolnień lekarskich w ' ~ stats.prev_year, (r.days ~ ' dni') if r else None, r.names if r else None) }}
+                    <div class="h-2"></div>
+                    {% set r = stats.sick_least_cur %}{{ stat('Najmniej zwolnień lekarskich w ' ~ stats.ytd_year ~ ' (do ' ~ stats.ytd_upto ~ ')', (r.days ~ ' dni') if r else None, r.names if r else None) }}
+                    {% set r = stats.sick_least_prev %}{{ stat('Najmniej zwolnień lekarskich w ' ~ stats.prev_year, (r.days ~ ' dni') if r else None, r.names if r else None) }}
+                </div>
+            </div>
+            {% elif stats %}
             <div class="grid gap-3 lg:grid-cols-3">
                 <div class="rounded-xl border border-base-200 px-4 py-2">
                     <div class="text-xs font-bold uppercase tracking-wide text-base-content/50 pt-2">Średnie</div>

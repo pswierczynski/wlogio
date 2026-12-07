@@ -64,7 +64,7 @@ def _longest_run(months, types):
     return best
 
 
-def _ytd_sum(user_ids, year, upto):
+def _ytd_sum(user_ids, year, upto, field='net_salary'):
     """Suma zarobiona od 1 stycznia roku `year` do daty `upto` (włącznie) — tylko pełne miesiące."""
     total = 0.0
     for uid in user_ids:
@@ -73,7 +73,7 @@ def _ytd_sum(user_ids, year, upto):
         for m in months:
             if m['year'] != year:
                 continue
-            total += m['summary']['net_salary']
+            total += m['summary'][field]
     return total
 
 
@@ -116,7 +116,7 @@ def _stats(user_ids, totals, extras, leaves):
     pct = (diff / ytd_prev * 100) if ytd_prev else None
 
     def best_leave(kind):
-        runs = [r for r in leaves[kind] if r]
+        runs = [r for _, r in leaves[kind] if r]
         return _fmt_range(max(runs, key=lambda r: r['days'])) if runs else None
 
     return {
@@ -136,6 +136,86 @@ def _stats(user_ids, totals, extras, leaves):
     }
 
 
+def _names_of(uids, names, limit=3):
+    out = [names.get(u, '?') for u in uids]
+    return ', '.join(out[:limit]) + (f' +{len(out) - limit}' if len(out) > limit else '')
+
+
+def _stats_company(user_ids, names, totals, extras, leaves):
+    """Podsumowanie dla konta firmowego: wynagrodzenia i potrącenia zbiorczo, rekordy per pracownik."""
+    if not totals:
+        return None
+    today = date.today()
+    this_year, prev_year = today.year, today.year - 1
+
+    def avg(vals):
+        return sum(vals) / len(vals) if vals else None
+
+    sal = {k: v['salary'] for k, v in totals.items()}
+    ded = {k: v['deductions'] for k, v in totals.items()}
+    rates = [e['rate'] for e in extras if e['rate'] and e['rate'] > 0]
+
+    # bieżący miesiąc jest niepełny — sumy do końca ostatniego pełnego miesiąca
+    upto = today.replace(day=1) - timedelta(days=1)
+    prev_upto = date(upto.year - 1, upto.month, pycal.monthrange(upto.year - 1, upto.month)[1])
+
+    def ytd_block(field):
+        cur = _ytd_sum(user_ids, upto.year, upto, field)
+        prev = _ytd_sum(user_ids, upto.year - 1, prev_upto, field)
+        return {'value': cur, 'prev': prev, 'diff': cur - prev, 'pct': ((cur - prev) / prev * 100) if prev else None}
+
+    def person_record(field, pick):
+        rows = [e for e in extras if e[field] > 0] if field != 'salary' else list(extras)
+        if not rows:
+            return None
+        best = pick(rows, key=lambda e: e[field])
+        return {'value': best[field], 'name': names.get(best['uid'], '?'), 'label': _label(best['key'])}
+
+    # nieobecności chorobowe per pracownik i rok (tylko pracownicy z danymi w danym roku)
+    def sick_by_year(year):
+        days, active = {}, set()
+        for e in extras:
+            if e['key'][0] == year:
+                active.add(e['uid'])
+                days[e['uid']] = days.get(e['uid'], 0) + e['sick']
+        return {u: days.get(u, 0) for u in active}
+
+    def sick_extreme(year, most):
+        d = sick_by_year(year)
+        if not d:
+            return None
+        target = (max if most else min)(d.values())
+        if most and target == 0:
+            return None
+        return {'days': target, 'names': _names_of([u for u, v in d.items() if v == target], names)}
+
+    vac = [(u, r) for u, r in leaves['vacation'] if r]
+    best_vac = None
+    if vac:
+        u, r = max(vac, key=lambda x: x[1]['days'])
+        best_vac = dict(_fmt_range(r), name=names.get(u, '?'))
+
+    return {
+        'avg_this_year': avg([v for k, v in sal.items() if k[0] == this_year]),
+        'avg_prev_year': avg([v for k, v in sal.items() if k[0] == prev_year]),
+        'avg_all': avg(list(sal.values())),
+        'avg_rate': avg(rates),
+        'ded_avg_this_year': avg([v for k, v in ded.items() if k[0] == this_year]),
+        'ded_avg_prev_year': avg([v for k, v in ded.items() if k[0] == prev_year]),
+        'ded_avg_all': avg(list(ded.values())),
+        'sum_all': sum(sal.values()), 'ded_sum_all': sum(ded.values()),
+        'ytd': ytd_block('net_salary'), 'ded_ytd': ytd_block('deductions_total'),
+        'ytd_year': upto.year, 'ytd_upto': upto.strftime('%d.%m.%Y'), 'prev_year': upto.year - 1,
+        'max_salary': person_record('salary', max),
+        'min_salary': person_record('salary', min),
+        'max_bonus': person_record('bonus', max),
+        'max_overtime': person_record('overtime', max),
+        'longest_vacation': best_vac,
+        'sick_most_cur': sick_extreme(upto.year, True), 'sick_most_prev': sick_extreme(upto.year - 1, True),
+        'sick_least_cur': sick_extreme(upto.year, False), 'sick_least_prev': sick_extreme(upto.year - 1, False),
+    }
+
+
 def _collect(user_ids):
     """
     Sumuje miesiące rozliczeniowe wskazanych kont: {(rok, miesiąc): dict sum}.
@@ -148,8 +228,8 @@ def _collect(user_ids):
     for uid in user_ids:
         months, current_key = build_months_data(uid, include_empty_current=False)
         past = [m for m in months if not m['is_current']]
-        leaves['vacation'].append(_longest_run(past, VACATION_TYPES))
-        leaves['sick'].append(_longest_run(past, SICK_TYPES))
+        leaves['vacation'].append((uid, _longest_run(past, VACATION_TYPES)))
+        leaves['sick'].append((uid, _longest_run(past, SICK_TYPES)))
         for m in months:
             if not m['entries'] or m['is_current'] or (m['year'], m['month']) >= current_key:
                 continue
@@ -157,9 +237,11 @@ def _collect(user_ids):
             row = {'salary': s['net_salary'], 'hours': s['total_hours'],
                    'vacation': s['vacation_days'] + s['on_demand_days'], 'sick': s['sick_days']}
             key = (m['year'], m['month'])
-            extras.append({'key': key, 'bonus': s['bonus'], 'overtime': s['overtime_hours'],
+            extras.append({'uid': uid, 'key': key, 'salary': s['net_salary'], 'deductions': s['deductions_total'],
+                           'sick': s['sick_days'], 'bonus': s['bonus'], 'overtime': s['overtime_hours'],
                            'rate': m['hourly_rate']})
-            t = totals.setdefault(key, {'salary': 0.0, 'hours': 0.0, 'vacation': 0, 'sick': 0})
+            t = totals.setdefault(key, {'salary': 0.0, 'hours': 0.0, 'vacation': 0, 'sick': 0, 'deductions': 0.0})
+            t['deductions'] += s['deductions_total']
             for k, v in row.items():
                 t[k] += v
     return totals, extras, leaves
@@ -194,9 +276,11 @@ def index():
         abort(403)
 
     is_company = current_user.is_company
+    names = {}
     if is_company:
         employees = get_company_employees(current_user.id)
         user_ids = [e.id for e in employees]
+        names = {e.id: e.name for e in employees}
         employees_count = len(employees)
     else:
         user_ids = [current_user.id]
@@ -204,6 +288,7 @@ def index():
 
     totals, extras, leaves = _collect(user_ids)
     rows = _series(totals)
-    stats = _stats(user_ids, totals, extras, leaves)
+    stats = (_stats_company(user_ids, names, totals, extras, leaves) if is_company
+             else _stats(user_ids, totals, extras, leaves))
     return render_template('analysis/index.html', rows=rows, stats=stats,
                            is_company=is_company, employees_count=employees_count)
