@@ -6,44 +6,43 @@
     .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
     .cal-head { font-size: .75rem; font-weight: 600; text-align: center; color: rgb(0 0 0 / .45); padding-bottom: 2px; }
     .cal-day {
-        position: relative; min-height: 64px; border-radius: 10px; padding: 6px 8px;
+        position: relative; min-height: 76px; border-radius: 10px; padding: 6px 8px;
         background: oklch(var(--b1)); border: 1px solid #E5E3DC;
-        display: flex; flex-direction: column; justify-content: space-between;
-        transition: border-color .15s, background-color .15s;
+        display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+        transition: background-color .15s, border-color .15s;
     }
     .cal-day.is-empty { background: transparent; border-color: transparent; }
-    .cal-day.is-weekend .cal-num { color: rgb(0 0 0 / .4); }
     .cal-day.has-info { cursor: default; }
-    .cal-day.is-today { border-color: #1A1A19; }
-    .cal-day.is-today .cal-num { background: #1A1A19; color: #fff; border-radius: 9999px; padding: 0 7px; margin-left: -4px; }
-    .cal-num { font-size: .85rem; font-weight: 600; line-height: 1.4rem; align-self: flex-start; }
-    /* Dzień z urlopem / zwolnieniem / świętem: komórka wypełniona kolorem, bez obramowania */
-    .cal-day.fill-vacation, .cal-day.fill-sick, .cal-day.fill-both, .cal-day.fill-holiday { border-color: transparent; }
-    .cal-day.fill-vacation, .cal-day.fill-sick, .cal-day.fill-both, .cal-day.fill-holiday { background-origin: border-box; }
-    .cal-day.fill-vacation { background: #0565FE; }
-    .cal-day.fill-sick { background: #E63946; }
-    .cal-day.fill-both { background: linear-gradient(90deg, #0565FE 50%, #E63946 50%); }
-    .cal-day.fill-holiday { background: #9CA3AF; }
-    /* tekst w komórkach jest biały — poza szarą komórką święta */
-    .cal-day.fill-vacation .cal-num, .cal-day.fill-sick .cal-num, .cal-day.fill-both .cal-num { color: #fff; }
-    .cal-day.fill-vacation.is-today .cal-num, .cal-day.fill-sick.is-today .cal-num,
-    .cal-day.fill-both.is-today .cal-num, .cal-day.fill-holiday.is-today .cal-num { background: #1A1A19; color: #fff; }
-    .cal-day.fill-vacation.is-today, .cal-day.fill-sick.is-today, .cal-day.fill-both.is-today, .cal-day.fill-holiday.is-today { border-color: transparent; }
-    .cal-day.has-info:hover, .cal-day.has-info:focus-visible { filter: brightness(.92); outline: none; }
-    /* liczba osób nieobecnych — w środku komórki */
-    .cal-count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-                 font-size: 1rem; font-weight: 700; color: #fff; pointer-events: none; }
-    .cal-count span { flex: 1; text-align: center; }
-    .cal-dot { width: 10px; height: 10px; border-radius: 3px; }
-    .dot-vacation { background: #0565FE; }
-    .dot-sick { background: #E63946; }
-    .dot-holiday { background: #9CA3AF; }
+    .cal-day.has-info:hover, .cal-day.has-info:focus-visible { border-color: #9CA3AF; outline: none; }
+    .cal-num { font-size: .85rem; font-weight: 600; line-height: 24px; height: 24px; min-width: 24px; align-self: flex-start;
+               display: inline-flex; align-items: center; justify-content: center; }
+    .cal-day.is-weekend .cal-num { color: rgb(0 0 0 / .4); }
+    .cal-day.is-holiday { background: #F3F3F1; }
+    .cal-day.is-holiday .cal-num { color: #6B7280; }
+    /* dzisiejszy dzień: ciemna ramka */
+    .cal-day.is-today { border: 2px solid #1A1A19; padding: 5px 7px; }
+    .cal-day.is-today .cal-num { font-weight: 800; }
+    /* badge'e rodzajów nieobecności: te same ikony i kolory co na liście pracowników i w Terminalu */
+    .cal-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 24px; }
+    .cal-pill { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px 0 6px; border-radius: 9999px;
+                color: #fff; font-size: .75rem; font-weight: 700; line-height: 1; white-space: nowrap; }
+    .cal-pill svg { width: 13px; height: 13px; flex: none; }
+    .cal-ico { flex: none; width: 24px; height: 24px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; }
+    .cal-ico svg { width: 14px; height: 14px; }
+    .cal-hol-txt { font-size: .75rem; font-weight: 600; color: #6B7280; }
+    .cal-legend-ico { width: 18px; height: 18px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+    .cal-legend-ico svg { width: 11px; height: 11px; }
     @media (max-width: 640px) {
-        .cal-day { min-height: 52px; padding: 4px 5px; }
-        .cal-dot { width: 8px; height: 8px; }
-        /* na małych komórkach liczba jest przy dolnej krawędzi, żeby nie zasłaniała numeru dnia */
-        .cal-count { font-size: .9rem; align-items: flex-end; padding-bottom: 4px; }
+        .cal-day { min-height: 56px; padding: 4px 5px; }
+        .cal-day.is-today { padding: 3px 4px; }
+        .cal-num { font-size: .8rem; }
         .cal-grid { gap: 3px; }
+        .cal-badges { gap: 3px; min-height: 20px; }
+        .cal-pill { height: 20px; gap: 3px; padding: 0 5px 0 4px; font-size: .68rem; }
+        .cal-pill svg { width: 11px; height: 11px; }
+        .cal-pill .b-txt, .cal-hol-txt { display: none; }
+        .cal-ico { width: 20px; height: 20px; }
+        .cal-ico svg { width: 12px; height: 12px; }
     }
 </style>
 
@@ -56,9 +55,9 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-x-5 gap-y-2 mb-4 text-sm text-base-content/70">
-        <span class="inline-flex items-center gap-2"><span class="cal-dot dot-vacation"></span>Urlop</span>
-        <span class="inline-flex items-center gap-2"><span class="cal-dot dot-sick"></span>Zwolnienie lekarskie</span>
-        <span class="inline-flex items-center gap-2"><span class="cal-dot dot-holiday"></span>Święto</span>
+        {% for code in legend %}
+        <span class="inline-flex items-center gap-2"><span class="cal-legend-ico" style="background:{{ badge_colors[code] }}">{{ badge_icons[code] | safe }}</span>{{ badge_labels[code] }}</span>
+        {% endfor %}
         {% if is_company %}<span class="text-base-content/40">Najedź na dzień, aby zobaczyć kto jest nieobecny</span>{% endif %}
     </div>
 
@@ -76,24 +75,20 @@
                     <div class="cal-day is-empty"></div>
                     {% else %}
                     {% set info = days.get(day.iso) %}
-                    {% set has = info and (info.holiday or info.vacation or info.sick) %}
-                    {% set fill = '' %}
-                    {% if info %}
-                        {% if info.holiday %}{% set fill = 'fill-holiday' %}
-                        {% elif info.vacation and info.sick %}{% set fill = 'fill-both' %}
-                        {% elif info.vacation %}{% set fill = 'fill-vacation' %}
-                        {% elif info.sick %}{% set fill = 'fill-sick' %}{% endif %}
-                    {% endif %}
-                    <div class="cal-day{% if day.weekend %} is-weekend{% endif %}{% if day.today %} is-today{% endif %}{% if has %} has-info{% endif %}{% if fill %} {{ fill }}{% endif %}"
+                    {% set has = info and (info.holiday or info.types) %}
+                    <div class="cal-day{% if day.weekend %} is-weekend{% endif %}{% if day.today %} is-today{% endif %}{% if has %} has-info{% endif %}{% if info and info.holiday %} is-holiday{% endif %}"
                          {% if has %}tabindex="0" @mouseenter="show($event, '{{ day.iso }}')" @mouseleave="leave()"
                          @focus="show($event, '{{ day.iso }}')" @blur="hide()" @click="show($event, '{{ day.iso }}')"{% endif %}>
                         <span class="cal-num">{{ day.date.day }}</span>
-                        {% if is_company and fill and fill != 'fill-holiday' %}
-                        <span class="cal-count">
-                            {% if info.vacation %}<span>{{ info.vacation | length }}</span>{% endif %}
-                            {% if info.sick %}<span>{{ info.sick | length }}</span>{% endif %}
+                        <span class="cal-badges">
+                            {% if info and info.holiday %}
+                            <span class="cal-ico" style="background:{{ badge_colors['H'] }}" title="Święto">{{ badge_icons['H'] | safe }}</span><span class="cal-hol-txt">Święto</span>
+                            {% elif info and info.types %}
+                            {% for code in code_order %}{% set who = info.types.get(code) %}{% if who %}
+                            <span class="cal-pill" style="background:{{ badge_colors[code] }}" title="{{ badge_labels[code] }}">{{ badge_icons[code] | safe }}{% if is_company %}<b>{{ who | length }}</b>{% else %}<span class="b-txt">{{ badge_labels[code] }}</span>{% endif %}</span>
+                            {% endif %}{% endfor %}
+                            {% endif %}
                         </span>
-                        {% endif %}
                     </div>
                     {% endif %}
                     {% endfor %}{% endfor %}
@@ -114,19 +109,16 @@
                 <template x-if="tip.holiday">
                     <div class="flex items-center gap-2"><span class="cal-dot dot-holiday"></span><span x-text="tip.holiday"></span></div>
                 </template>
-                <template x-if="tip.vacation.length">
-                    <div>
-                        <div class="flex items-center gap-2"><span class="cal-dot dot-vacation"></span>
-                            <span x-text="IS_COMPANY ? `Urlop: ${tip.vacation.length} z ${TOTAL}` : 'Urlop'"></span></div>
-                        <div x-show="IS_COMPANY" class="text-xs text-base-content/60 pl-[18px]" x-text="tip.vacation.join(', ')"></div>
-                    </div>
-                </template>
-                <template x-if="tip.sick.length">
-                    <div>
-                        <div class="flex items-center gap-2"><span class="cal-dot dot-sick"></span>
-                            <span x-text="IS_COMPANY ? `Zwolnienie: ${tip.sick.length} z ${TOTAL}` : 'Zwolnienie lekarskie'"></span></div>
-                        <div x-show="IS_COMPANY" class="text-xs text-base-content/60 pl-[18px]" x-text="tip.sick.join(', ')"></div>
-                    </div>
+                <template x-for="code in CODE_ORDER" :key="code">
+                    <template x-if="tip.types && tip.types[code]">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="cal-legend-ico" :style="`background:${BM[code].color}`" x-html="BI[code]"></span>
+                                <span x-text="IS_COMPANY ? `${BM[code].label}: ${tip.types[code].length} z ${TOTAL}` : BM[code].label"></span>
+                            </div>
+                            <div x-show="IS_COMPANY" class="text-xs text-base-content/60 pl-[26px]" x-text="tip.types[code].join(', ')"></div>
+                        </div>
+                    </template>
                 </template>
             </div>
         </template>
@@ -137,6 +129,9 @@
 const DAYS = {{ days | tojson }};
 const IS_COMPANY = {{ 'true' if is_company else 'false' }};
 const TOTAL = {{ total }};
+const BM = {{ badge_meta | tojson }};
+const BI = {{ badge_icons | tojson }};
+const CODE_ORDER = {{ code_order | tojson }};
 const WD = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'];
 const MN = ['stycznia','lutego','marca','kwietnia','maja','czerwca','lipca','sierpnia','września','października','listopada','grudnia'];
 

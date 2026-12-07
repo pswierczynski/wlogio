@@ -17,13 +17,17 @@ from wlogio_app.models import WorkEntry, User
 from wlogio_app.routes.dashboard import get_company_employees
 from wlogio_app.scope import local_today
 from wlogio_app.holidays import polish_holidays
+from wlogio_app.badges import BADGE_ICONS, BADGE_COLORS, BADGE_LABELS
 
 calendar_bp = Blueprint('calendar', __name__)
 
 MONTH_NAMES = ['', 'Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec',
                'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień']
 
-VACATION_TYPES = ('vacation', 'on_demand', 'unpaid')
+# rodzaj wpisu → kod badge'a (te same ikony i kolory co na liście pracowników i w Terminalu)
+TYPE_CODES = {'vacation': 'U', 'on_demand': 'N', 'unpaid': 'B', 'sick_leave': 'Z',
+              'care_leave': 'O', 'force_majeure': 'S', 'child_care': 'D', 'holiday': 'H'}
+CODE_ORDER = ['U', 'N', 'B', 'O', 'S', 'D', 'Z', 'H']
 
 
 def _months_ahead(today, count=3):
@@ -67,14 +71,14 @@ def index():
         entries = (WorkEntry.query
                    .filter(WorkEntry.user_id.in_(list(names)),
                            WorkEntry.date >= first, WorkEntry.date <= last,
-                           WorkEntry.entry_type.in_(VACATION_TYPES + ('sick_leave', 'holiday')))
+                           WorkEntry.entry_type.in_(list(TYPE_CODES)))
                    .all())
 
-    # {iso: {'holiday': nazwa|None, 'vacation': [imiona], 'sick': [imiona]}}
+    # {iso: {'holiday': nazwa|None, 'types': {kod badge'a: [imiona]}}}
     days = {}
 
     def slot(d):
-        return days.setdefault(d.isoformat(), {'holiday': None, 'vacation': [], 'sick': []})
+        return days.setdefault(d.isoformat(), {'holiday': None, 'types': {}})
 
     for y, _ in {(y, m) for y, m in months}:
         for d, name in polish_holidays(y).items():
@@ -84,10 +88,8 @@ def index():
         s = slot(en.date)
         if en.entry_type == 'holiday':
             s['holiday'] = s['holiday'] or 'Święto'
-        elif en.entry_type == 'sick_leave':
-            s['sick'].append(names[en.user_id])
         else:
-            s['vacation'].append(names[en.user_id])
+            s['types'].setdefault(TYPE_CODES[en.entry_type], []).append(names[en.user_id])
 
     blocks = []
     for y, m in months:
@@ -99,5 +101,11 @@ def index():
                        for d in w] for w in weeks],
         })
 
+    # rodzaje obecne w wyświetlanych miesiącach (do legendy) i dane badge'y
+    present = {c for d in days.values() for c in d['types']} | ({'H'} if any(d['holiday'] for d in days.values()) else set())
+    legend = [c for c in CODE_ORDER if c in present]
+    badge_meta = {c: {'label': BADGE_LABELS[c], 'color': BADGE_COLORS[c]} for c in CODE_ORDER}
     return render_template('calendar/index.html', blocks=blocks, days=days,
-                           is_company=group_mode, total=len(people))
+                           is_company=group_mode, total=len(people),
+                           badge_icons=BADGE_ICONS, badge_colors=BADGE_COLORS, badge_labels=BADGE_LABELS,
+                           badge_meta=badge_meta, legend=legend, code_order=CODE_ORDER)
