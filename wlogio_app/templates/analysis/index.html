@@ -41,7 +41,7 @@
                 <div class="rounded-xl border border-base-200 px-4 py-2">
                     <div class="text-xs font-bold uppercase tracking-wide text-base-content/50 pt-2">Sumy</div>
                     {{ stat('Suma zarobiona przez cały okres', pln(stats.sum_all)) }}
-                    {{ stat('Suma zarobiona w tym roku (do dziś)', pln(stats.ytd),
+                    {{ stat('Suma zarobiona w ' ~ stats.ytd_year ~ ' (do ' ~ stats.ytd_upto ~ ')', pln(stats.ytd),
                             ('rok wcześniej: ' ~ pln(stats.ytd_prev))) }}
                     {% set d = stats.ytd_diff %}
                     {{ stat('Porównanie z tym samym okresem rok wcześniej',
