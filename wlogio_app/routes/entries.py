@@ -72,7 +72,7 @@ def get_working_days_in_range(user_id, date_from, date_to):
     """Dni, które zakres faktycznie obejmuje: robocze wg konfiguracji miesiąca rozliczeniowego
     danego dnia (domyślnie pon-pt), bez świąt ustawowo wolnych od pracy."""
     from wlogio_app.models import MonthConfig
-    from wlogio_app.holidays import polish_holidays
+    from wlogio_app.holidays import holidays_for
     from wlogio_app.calculator import latest_config_before
 
     holidays_by_year = {}
@@ -86,7 +86,7 @@ def get_working_days_in_range(user_id, date_from, date_to):
                    or latest_config_before(user_id, key[0], key[1]))
             work_days_by_key[key] = cfg.work_days_list() if cfg else [0, 1, 2, 3, 4]
         if current.year not in holidays_by_year:
-            holidays_by_year[current.year] = polish_holidays(current.year)
+            holidays_by_year[current.year] = holidays_for(user_id, current.year)
         if current.weekday() in work_days_by_key[key] and current not in holidays_by_year[current.year]:
             days.append(current)
         current += timedelta(days=1)

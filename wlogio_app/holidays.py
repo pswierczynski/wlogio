@@ -47,6 +47,77 @@ def polish_holidays(year):
     return h
 
 
+CUSTOM_HOLIDAY_DEFAULT_NAME = 'Dzień wolny firmy'
+
+
+def company_id_for(user_id):
+    """Firma, której kalendarz świąt obowiązuje dane konto (pracownik → jego firma, firma → ona sama)."""
+    from wlogio_app.models import User
+    u = db.session.get(User, user_id) if user_id else None
+    if not u:
+        return None
+    if u.account_type == 'employee':
+        return u.company_id
+    if u.account_type == 'company':
+        return u.id
+    return None
+
+
+def holidays_for(user_id, year):
+    """{data: nazwa} świąt obowiązujących dane konto w roku: państwowe + ustawienia firmy
+    (dodatkowe dni wolne, wyłączone święta)."""
+    from wlogio_app.models import CompanyHoliday
+    h = polish_holidays(year)
+    cid = company_id_for(user_id)
+    if cid:
+        rows = CompanyHoliday.query.filter(
+            CompanyHoliday.company_id == cid,
+            CompanyHoliday.date >= date(year, 1, 1), CompanyHoliday.date <= date(year, 12, 31)).all()
+        for r in rows:
+            if r.kind == 'skip':
+                h.pop(r.date, None)
+            else:
+                h[r.date] = r.name or CUSTOM_HOLIDAY_DEFAULT_NAME
+    return h
+
+
+def sync_holiday_entries(company_id, day, is_holiday):
+    """
+    Dopasowuje wpisy 'holiday' wszystkich pracowników firmy do stanu dnia `day`.
+    is_holiday=True: dodaje wpis święta (8 h płatne) tam, gdzie dzień jest roboczy, miesiąc ma już
+    wpisy i dzień nie ma żadnego wpisu (istniejące wpisy zostają bez zmian).
+    is_holiday=False: usuwa wpisy 'holiday' z tego dnia. Nie robi commita.
+    Pracownik z pustym miesiącem dostanie święto przy pierwszym wpisie (seed_month_holidays).
+    """
+    from wlogio_app.models import User, WorkEntry, MonthConfig
+    from wlogio_app.calculator import billing_key_for_date, latest_config_before
+
+    employees = User.query.filter_by(company_id=company_id, account_type='employee').all()
+    changed = 0
+    for emp in employees:
+        existing = WorkEntry.query.filter_by(user_id=emp.id, date=day).first()
+        if not is_holiday:
+            if existing and existing.entry_type == 'holiday':
+                db.session.delete(existing)
+                changed += 1
+            continue
+        if existing:
+            continue
+        by, bm = billing_key_for_date(emp.id, day)
+        if month_is_empty(emp.id, by, bm):
+            continue
+        cfg = (MonthConfig.query.filter_by(user_id=emp.id, billing_year=by, billing_month=bm).first()
+               or latest_config_before(emp.id, by, bm))
+        work_days = cfg.work_days_list() if cfg else [0, 1, 2, 3, 4]
+        if day.weekday() not in work_days:
+            continue
+        db.session.add(WorkEntry(
+            user_id=emp.id, date=day, billing_year=by, billing_month=bm,
+            entry_type='holiday', hours_worked=Decimal('8'), hours_billed=Decimal('8')))
+        changed += 1
+    return changed
+
+
 def seed_month_holidays(user_id, billing_year, billing_month, config):
     """
     Dodaje wpisy 'holiday' (8 h płatne) dla świąt wypadających w dniach roboczych
@@ -67,7 +138,7 @@ def seed_month_holidays(user_id, billing_year, billing_month, config):
 
     added = 0
     for year in {d_from.year, d_to.year}:
-        for day, _name in sorted(polish_holidays(year).items()):
+        for day, _name in sorted(holidays_for(user_id, year).items()):
             if not (d_from <= day <= d_to) or day in taken or day.weekday() not in work_days:
                 continue
             db.session.add(WorkEntry(

@@ -10,13 +10,14 @@ dodatkowo uwzględniamy wpisy typu 'holiday' z rejestru.
 import calendar as pycal
 from datetime import date, timedelta
 
-from flask import Blueprint, render_template, abort
+from flask import Blueprint, render_template, abort, request, redirect, url_for, flash
 from flask_login import login_required, current_user
 
-from wlogio_app.models import WorkEntry, User
+from wlogio_app import db
+from wlogio_app.models import WorkEntry, User, CompanyHoliday
 from wlogio_app.routes.dashboard import get_company_employees
 from wlogio_app.scope import local_today
-from wlogio_app.holidays import polish_holidays
+from wlogio_app.holidays import polish_holidays, holidays_for, sync_holiday_entries, CUSTOM_HOLIDAY_DEFAULT_NAME
 from wlogio_app.badges import BADGE_ICONS, BADGE_COLORS, BADGE_LABELS
 
 calendar_bp = Blueprint('calendar', __name__)
@@ -81,7 +82,7 @@ def index():
         return days.setdefault(d.isoformat(), {'holiday': None, 'types': {}})
 
     for y, _ in {(y, m) for y, m in months}:
-        for d, name in polish_holidays(y).items():
+        for d, name in holidays_for(current_user.id, y).items():
             if first <= d <= last:
                 slot(d)['holiday'] = name
     for en in entries:
@@ -104,8 +105,129 @@ def index():
     # rodzaje obecne w wyświetlanych miesiącach (do legendy) i dane badge'y
     present = {c for d in days.values() for c in d['types']} | ({'H'} if any(d['holiday'] for d in days.values()) else set())
     legend = [c for c in CODE_ORDER if c in present]
+    # panel „Dni wolne firmy” (tylko konto firmowe)
+    company_days = None
+    if current_user.is_company:
+        overrides = (CompanyHoliday.query.filter_by(company_id=current_user.id)
+                     .order_by(CompanyHoliday.date).all())
+        skipped = {r.date: r for r in overrides if r.kind == 'skip'}
+        state = []
+        for y in sorted({y for y, _ in months}):
+            for d, name in sorted(polish_holidays(y).items()):
+                if first <= d <= last:
+                    state.append({'iso': d.isoformat(), 'date': d.strftime('%d.%m.%Y'), 'name': name,
+                                  'skipped': d in skipped, 'id': skipped[d].id if d in skipped else None})
+        company_days = {
+            'custom': [{'id': r.id, 'iso': r.date.isoformat(), 'date': r.date.strftime('%d.%m.%Y'),
+                        'name': r.name or CUSTOM_HOLIDAY_DEFAULT_NAME}
+                       for r in overrides if r.kind == 'add' and r.date >= date(today.year, 1, 1)],
+            'state': state,
+        }
     badge_meta = {c: {'label': BADGE_LABELS[c], 'color': BADGE_COLORS[c]} for c in CODE_ORDER}
     return render_template('calendar/index.html', blocks=blocks, days=days,
                            is_company=group_mode, total=len(people),
                            badge_icons=BADGE_ICONS, badge_colors=BADGE_COLORS, badge_labels=BADGE_LABELS,
-                           badge_meta=badge_meta, legend=legend, code_order=CODE_ORDER)
+                           badge_meta=badge_meta, legend=legend, code_order=CODE_ORDER,
+                           company_days=company_days, today_iso=today.isoformat())
+
+
+# ---------------------------------------------------------------------------
+# Dni wolne firmy (tylko konto firmowe) — zmiany dotyczą wszystkich pracowników
+# ---------------------------------------------------------------------------
+def _company_only():
+    if not current_user.is_authenticated or not current_user.is_company:
+        abort(403)
+
+
+def _parse_day(raw):
+    try:
+        d = date.fromisoformat((raw or '').strip())
+    except ValueError:
+        return None
+    return d if 2020 <= d.year <= date.today().year + 5 else None
+
+
+def _back():
+    return redirect(url_for('calendar.index'))
+
+
+@calendar_bp.route('/holidays/add', methods=['POST'])
+@login_required
+def holiday_add():
+    _company_only()
+    day = _parse_day(request.form.get('date'))
+    name = request.form.get('name', '').strip()[:100] or None
+    if not day:
+        flash('Podaj poprawną datę.', 'error')
+        return _back()
+    if day in polish_holidays(day.year):
+        flash('Ten dzień jest świętem państwowym — nie trzeba go dodawać (można je wyłączyć na liście poniżej).', 'error')
+        return _back()
+    if CompanyHoliday.query.filter_by(company_id=current_user.id, date=day).first():
+        flash('Ten dzień jest już ustawiony jako dzień wolny.', 'error')
+        return _back()
+    db.session.add(CompanyHoliday(company_id=current_user.id, date=day, name=name, kind='add'))
+    db.session.flush()
+    n = sync_holiday_entries(current_user.id, day, True)
+    db.session.commit()
+    flash(f'Dodano dzień wolny {day.strftime("%d.%m.%Y")} (nowe wpisy świąt: {n}).', 'success')
+    return _back()
+
+
+@calendar_bp.route('/holidays/<int:hid>/edit', methods=['POST'])
+@login_required
+def holiday_edit(hid):
+    _company_only()
+    row = CompanyHoliday.query.filter_by(id=hid, company_id=current_user.id, kind='add').first_or_404()
+    day = _parse_day(request.form.get('date'))
+    name = request.form.get('name', '').strip()[:100] or None
+    if not day:
+        flash('Podaj poprawną datę.', 'error')
+        return _back()
+    old = row.date
+    if day != old:
+        if day in polish_holidays(day.year) or \
+                CompanyHoliday.query.filter_by(company_id=current_user.id, date=day).first():
+            flash('Ten dzień jest już świętem lub dniem wolnym.', 'error')
+            return _back()
+        row.date = day
+        db.session.flush()
+        sync_holiday_entries(current_user.id, old, False)
+        sync_holiday_entries(current_user.id, day, True)
+    row.name = name
+    db.session.commit()
+    flash('Zapisano zmiany dnia wolnego.', 'success')
+    return _back()
+
+
+@calendar_bp.route('/holidays/<int:hid>/delete', methods=['POST'])
+@login_required
+def holiday_delete(hid):
+    """Usuwa dodatkowy dzień wolny albo przywraca wyłączone święto państwowe."""
+    _company_only()
+    row = CompanyHoliday.query.filter_by(id=hid, company_id=current_user.id).first_or_404()
+    day, kind = row.date, row.kind
+    db.session.delete(row)
+    db.session.flush()
+    sync_holiday_entries(current_user.id, day, kind == 'skip')
+    db.session.commit()
+    flash(('Przywrócono święto ' if kind == 'skip' else 'Usunięto dzień wolny ') + day.strftime('%d.%m.%Y') + '.', 'success')
+    return _back()
+
+
+@calendar_bp.route('/holidays/disable', methods=['POST'])
+@login_required
+def holiday_disable():
+    """Wyłącza święto państwowe w firmie (dzień staje się zwykłym dniem pracy)."""
+    _company_only()
+    day = _parse_day(request.form.get('date'))
+    if not day or day not in polish_holidays(day.year):
+        flash('To nie jest święto państwowe.', 'error')
+        return _back()
+    if not CompanyHoliday.query.filter_by(company_id=current_user.id, date=day).first():
+        db.session.add(CompanyHoliday(company_id=current_user.id, date=day, kind='skip'))
+        db.session.flush()
+        sync_holiday_entries(current_user.id, day, False)
+        db.session.commit()
+    flash(f'Wyłączono święto {day.strftime("%d.%m.%Y")} — wpisy „Święto” pracowników z tego dnia usunięto.', 'success')
+    return _back()

@@ -61,6 +61,84 @@
         {% if is_company %}<span class="text-base-content/40">Najedź na dzień, aby zobaczyć kto jest nieobecny</span>{% endif %}
     </div>
 
+    {% if company_days is not none %}
+    <div class="card bg-base-100 shadow-sm mb-5" x-data="{ open: false, edit: null }">
+        <div class="card-body gap-3 p-4 sm:p-6">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-bold text-lg">Dni wolne firmy</h2>
+                    <p class="text-sm text-base-content/60">Zmiany obowiązują wszystkich pracowników: dzień pojawia się lub znika w ich panelu pracy.</p>
+                </div>
+                <button type="button" class="btn btn-sm btn-ghost shrink-0" @click="open = !open" x-text="open ? 'Zwiń' : 'Edytuj'"></button>
+            </div>
+            <div x-show="open" x-cloak class="flex flex-col gap-4">
+                <form method="post" action="{{ url_for('calendar.holiday_add') }}" class="flex flex-col sm:flex-row gap-2 sm:items-end">
+                    <label class="form-control sm:w-48">
+                        <span class="label-text text-xs text-base-content/60 mb-1">Data</span>
+                        <input type="date" name="date" min="{{ today_iso[:4] }}-01-01" required class="input input-bordered input-sm w-full">
+                    </label>
+                    <label class="form-control sm:flex-1">
+                        <span class="label-text text-xs text-base-content/60 mb-1">Nazwa (opcjonalnie)</span>
+                        <input type="text" name="name" maxlength="100" placeholder="Dzień wolny firmy" class="input input-bordered input-sm w-full">
+                    </label>
+                    <button type="submit" class="btn btn-sm btn-neutral">Dodaj dzień wolny</button>
+                </form>
+
+                {% if company_days.custom %}
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wide text-base-content/50 mb-1">Dodane dni wolne</div>
+                    {% for h in company_days.custom %}
+                    <div class="py-2 border-b border-base-200 last:border-b-0 text-sm">
+                        <div class="flex items-center gap-2" x-show="edit !== {{ h.id }}">
+                            <span class="tabular-nums font-semibold">{{ h.date }}</span>
+                            <span class="flex-1 text-base-content/70">{{ h.name }}</span>
+                            <button type="button" class="btn btn-xs btn-ghost" @click="edit = {{ h.id }}">Edytuj</button>
+                            <form method="post" action="{{ url_for('calendar.holiday_delete', hid=h.id) }}"
+                                  onsubmit="return confirm('Usunąć dzień wolny {{ h.date }}? Wpisy „Święto” pracowników z tego dnia zostaną usunięte.')">
+                                <button type="submit" class="btn btn-xs btn-ghost text-error">Usuń</button>
+                            </form>
+                        </div>
+                        <form x-show="edit === {{ h.id }}" x-cloak method="post" action="{{ url_for('calendar.holiday_edit', hid=h.id) }}"
+                              class="flex flex-col sm:flex-row gap-2 sm:items-center">
+                            <input type="date" name="date" value="{{ h.iso }}" required class="input input-bordered input-sm sm:w-48">
+                            <input type="text" name="name" value="{{ h.name }}" maxlength="100" class="input input-bordered input-sm sm:flex-1">
+                            <div class="flex gap-2">
+                                <button type="submit" class="btn btn-sm btn-neutral">Zapisz</button>
+                                <button type="button" class="btn btn-sm btn-ghost" @click="edit = null">Anuluj</button>
+                            </div>
+                        </form>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                {% if company_days.state %}
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wide text-base-content/50 mb-1">Święta państwowe w wyświetlanych miesiącach</div>
+                    {% for h in company_days.state %}
+                    <div class="flex items-center gap-2 py-2 border-b border-base-200 last:border-b-0 text-sm">
+                        <span class="tabular-nums font-semibold">{{ h.date }}</span>
+                        <span class="flex-1 {{ 'text-base-content/40 line-through' if h.skipped else 'text-base-content/70' }}">{{ h.name }}</span>
+                        {% if h.skipped %}
+                        <form method="post" action="{{ url_for('calendar.holiday_delete', hid=h.id) }}">
+                            <button type="submit" class="btn btn-xs btn-ghost">Przywróć</button>
+                        </form>
+                        {% else %}
+                        <form method="post" action="{{ url_for('calendar.holiday_disable') }}"
+                              onsubmit="return confirm('Wyłączyć święto {{ h.date }} dla wszystkich pracowników? Wpisy „Święto” z tego dnia zostaną usunięte, a dzień będzie zwykłym dniem pracy.')">
+                            <input type="hidden" name="date" value="{{ h.iso }}">
+                            <button type="submit" class="btn btn-xs btn-ghost">Wyłącz</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
     <div class="flex flex-col gap-5">
         {% for block in blocks %}
         <div class="card bg-base-100 shadow-sm">

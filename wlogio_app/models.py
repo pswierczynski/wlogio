@@ -384,6 +384,25 @@ class MonthDeduction(db.Model):
     value = db.Column(db.Numeric(10, 2), nullable=False, default=0)
 
 
+class CompanyHoliday(db.Model):
+    """
+    Odstępstwo firmy od kalendarza świąt: kind='add' — dodatkowy dzień wolny (name = nazwa),
+    kind='skip' — wyłączone święto państwowe (dzień jest zwykłym dniem pracy). Dotyczy
+    wszystkich pracowników firmy; jedna data = jeden wiersz.
+    """
+    __tablename__ = 'company_holidays'
+
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    date = db.Column(db.Date, nullable=False)
+    name = db.Column(db.String(100), nullable=True)
+    kind = db.Column(db.String(10), nullable=False, default='add')   # 'add' | 'skip'
+
+    __table_args__ = (
+        db.UniqueConstraint('company_id', 'date', name='uq_company_holiday_date'),
+    )
+
+
 class VacationBalance(db.Model):
     __tablename__ = 'vacation_balances'
 

@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from flask import Blueprint, render_template, abort
 from flask_login import login_required, current_user
 
-from wlogio_app.holidays import polish_holidays
+from wlogio_app.holidays import holidays_for
 from wlogio_app.routes.dashboard import build_months_data, get_company_employees
 
 analysis_bp = Blueprint('analysis', __name__)
@@ -27,7 +27,7 @@ VACATION_TYPES = ('vacation', 'on_demand')
 SICK_TYPES = ('sick_leave',)
 
 
-def _longest_run(months, types):
+def _longest_run(months, types, uid=None):
     """
     Najdłuższa nieprzerwana seria dni nieobecności danego rodzaju. Weekendy i święta
     pomiędzy dniami nieobecności nie przerywają serii (urlop od piątku do poniedziałku
@@ -38,7 +38,7 @@ def _longest_run(months, types):
         return None
     holidays = set()
     for y in {d.year for d in dates} | {d.year + 1 for d in dates}:
-        holidays |= set(polish_holidays(y))
+        holidays |= set(holidays_for(uid, y))
 
     def bridged(a, b):
         d = a + timedelta(days=1)
@@ -228,8 +228,8 @@ def _collect(user_ids):
     for uid in user_ids:
         months, current_key = build_months_data(uid, include_empty_current=False)
         past = [m for m in months if not m['is_current']]
-        leaves['vacation'].append((uid, _longest_run(past, VACATION_TYPES)))
-        leaves['sick'].append((uid, _longest_run(past, SICK_TYPES)))
+        leaves['vacation'].append((uid, _longest_run(past, VACATION_TYPES, uid)))
+        leaves['sick'].append((uid, _longest_run(past, SICK_TYPES, uid)))
         for m in months:
             if not m['entries'] or m['is_current'] or (m['year'], m['month']) >= current_key:
                 continue
