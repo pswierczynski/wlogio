@@ -65,7 +65,7 @@ def _longest_run(months, types, uid=None):
 
 
 def _ytd_sum(user_ids, year, upto, field='net_salary'):
-    """Suma zarobiona od 1 stycznia roku `year` do daty `upto` (włącznie) — tylko pełne miesiące."""
+    """Suma wynagrodzeń od 1 stycznia roku `year` do daty `upto` (włącznie) — tylko pełne miesiące."""
     total = 0.0
     for uid in user_ids:
         months, _ = build_months_data(uid, date_from=date(year, 1, 1), date_to=upto,
@@ -81,7 +81,12 @@ def _fmt_range(r):
     if not r:
         return None
     a, b = r['from'], r['to']
-    text = a.strftime('%d.%m.%Y') if a == b else f"{a.strftime('%d.%m.%Y')} – {b.strftime('%d.%m.%Y')}"
+    if a == b:
+        text = a.strftime('%d.%m.%Y')
+    elif a.year == b.year:
+        text = f"{a.strftime('%d.%m')} – {b.strftime('%d.%m.%Y')}"
+    else:
+        text = f"{a.strftime('%d.%m.%Y')} – {b.strftime('%d.%m.%Y')}"
     return {'days': r['days'], 'range': text}
 
 
@@ -89,62 +94,20 @@ def _label(key):
     return f'{MONTH_SHORT[key[1]]} {key[0]}'
 
 
-def _stats(user_ids, totals, extras, leaves):
-    """Zestaw wartości do bloku podsumowania nad wykresem (None = brak danych)."""
-    if not totals:
-        return None
-    today = date.today()
-    this_year = today.year
-
-    def avg(vals):
-        return sum(vals) / len(vals) if vals else None
-
-    salaries = {k: v['salary'] for k, v in totals.items()}
-    hi = max(salaries, key=salaries.get)
-    lo = min(salaries, key=salaries.get)
-
-    rates = [e['rate'] for e in extras if e['rate'] and e['rate'] > 0]
-    bonus = max(extras, key=lambda e: e['bonus'], default=None)
-    ot = max(extras, key=lambda e: e['overtime'], default=None)
-
-    # bieżący miesiąc jest niepełny — porównanie do końca ostatniego pełnego miesiąca
-    upto = today.replace(day=1) - timedelta(days=1)
-    prev_upto = date(upto.year - 1, upto.month, pycal.monthrange(upto.year - 1, upto.month)[1])
-    ytd = _ytd_sum(user_ids, upto.year, upto)
-    ytd_prev = _ytd_sum(user_ids, upto.year - 1, prev_upto)
-    diff = ytd - ytd_prev
-    pct = (diff / ytd_prev * 100) if ytd_prev else None
-
-    def best_leave(kind):
-        runs = [r for _, r in leaves[kind] if r]
-        return _fmt_range(max(runs, key=lambda r: r['days'])) if runs else None
-
-    return {
-        'avg_this_year': avg([v for k, v in salaries.items() if k[0] == this_year]),
-        'avg_prev_year': avg([v for k, v in salaries.items() if k[0] == this_year - 1]),
-        'avg_all': avg(list(salaries.values())),
-        'avg_rate': avg(rates),
-        'sum_all': sum(salaries.values()),
-        'ytd': ytd, 'ytd_prev': ytd_prev, 'ytd_diff': diff, 'ytd_pct': pct,
-        'ytd_year': upto.year, 'ytd_upto': upto.strftime('%d.%m.%Y'),
-        'max_salary': {'value': salaries[hi], 'label': _label(hi)},
-        'min_salary': {'value': salaries[lo], 'label': _label(lo)},
-        'max_bonus': {'value': bonus['bonus'], 'label': _label(bonus['key'])} if bonus and bonus['bonus'] > 0 else None,
-        'max_overtime': {'value': ot['overtime'], 'label': _label(ot['key'])} if ot and ot['overtime'] > 0 else None,
-        'longest_vacation': best_leave('vacation'),
-        'longest_sick': best_leave('sick'),
-    }
+def _people(uids, names):
+    """Jedna osoba → imię i nazwisko; więcej → „4 osoby” / „5 osób”."""
+    uids = list(uids)
+    if len(uids) == 1:
+        return names.get(uids[0], '?')
+    n = len(uids)
+    return f"{n} {'osoby' if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else 'osób'}"
 
 
-def _names_of(uids, names, limit=3):
-    out = [names.get(u, '?') for u in uids]
-    return ', '.join(out[:limit]) + (f' +{len(out) - limit}' if len(out) > limit else '')
-
-
-def _stats_company(user_ids, names, totals, extras, leaves):
-    """Podsumowanie dla konta firmowego: wynagrodzenia i potrącenia zbiorczo, rekordy per pracownik."""
-    if not totals:
-        return None
+def _base_stats(user_ids, names, totals, extras, leaves):
+    """
+    Wspólny zestaw wartości (konto indywidualne i firmowe): średnie, sumy, potrącenia, rekordy.
+    `names` ({id: imię}) tylko dla konta firmowego — wtedy rekordy zawierają osobę.
+    """
     today = date.today()
     this_year, prev_year = today.year, today.year - 1
 
@@ -169,9 +132,51 @@ def _stats_company(user_ids, names, totals, extras, leaves):
         if not rows:
             return None
         best = pick(rows, key=lambda e: e[field])
-        return {'value': best[field], 'name': names.get(best['uid'], '?'), 'label': _label(best['key'])}
+        return {'value': best[field], 'label': _label(best['key']),
+                'name': names.get(best['uid'], '?') if names else None}
 
-    # nieobecności chorobowe per pracownik i rok (tylko pracownicy z danymi w danym roku)
+    def best_leave(kind):
+        runs = [(u, r) for u, r in leaves[kind] if r]
+        if not runs:
+            return None
+        u, r = max(runs, key=lambda x: x[1]['days'])
+        return dict(_fmt_range(r), name=names.get(u, '?') if names else None)
+
+    return {
+        'avg_this_year': avg([v for k, v in sal.items() if k[0] == this_year]),
+        'avg_prev_year': avg([v for k, v in sal.items() if k[0] == prev_year]),
+        'avg_all': avg(list(sal.values())),
+        'avg_rate': avg(rates),
+        'ded_avg_this_year': avg([v for k, v in ded.items() if k[0] == this_year]),
+        'ded_avg_prev_year': avg([v for k, v in ded.items() if k[0] == prev_year]),
+        'ded_avg_all': avg(list(ded.values())),
+        'sum_all': sum(sal.values()), 'ded_sum_all': sum(ded.values()),
+        'ytd': ytd_block('net_salary'), 'ded_ytd': ytd_block('deductions_total'),
+        'ytd_year': upto.year, 'ytd_upto': upto.strftime('%d.%m.%Y'), 'prev_year': upto.year - 1,
+        'prev_label': 'w poprzednim roku' if upto.year == today.year else f'w {upto.year - 1}',
+        'max_salary': person_record('salary', max),
+        'min_salary': person_record('salary', min),
+        'max_bonus': person_record('bonus', max),
+        'max_overtime': person_record('overtime', max),
+        'longest_vacation': best_leave('vacation'),
+        'longest_sick': best_leave('sick'),
+    }, upto
+
+
+def _stats(user_ids, totals, extras, leaves):
+    """Podsumowanie dla konta indywidualnego (None = brak danych)."""
+    if not totals:
+        return None
+    return _base_stats(user_ids, None, totals, extras, leaves)[0]
+
+
+def _stats_company(user_ids, names, totals, extras, leaves):
+    """Podsumowanie dla konta firmowego: wynagrodzenia i potrącenia zbiorczo, rekordy per pracownik."""
+    if not totals:
+        return None
+    st, upto = _base_stats(user_ids, names, totals, extras, leaves)
+
+    # zwolnienia lekarskie per pracownik i rok (tylko pracownicy z danymi w danym roku)
     def sick_by_year(year):
         days, active = {}, set()
         for e in extras:
@@ -187,33 +192,13 @@ def _stats_company(user_ids, names, totals, extras, leaves):
         target = (max if most else min)(d.values())
         if most and target == 0:
             return None
-        return {'days': target, 'names': _names_of([u for u, v in d.items() if v == target], names)}
+        return {'days': target, 'names': _people([u for u, v in d.items() if v == target], names)}
 
-    vac = [(u, r) for u, r in leaves['vacation'] if r]
-    best_vac = None
-    if vac:
-        u, r = max(vac, key=lambda x: x[1]['days'])
-        best_vac = dict(_fmt_range(r), name=names.get(u, '?'))
-
-    return {
-        'avg_this_year': avg([v for k, v in sal.items() if k[0] == this_year]),
-        'avg_prev_year': avg([v for k, v in sal.items() if k[0] == prev_year]),
-        'avg_all': avg(list(sal.values())),
-        'avg_rate': avg(rates),
-        'ded_avg_this_year': avg([v for k, v in ded.items() if k[0] == this_year]),
-        'ded_avg_prev_year': avg([v for k, v in ded.items() if k[0] == prev_year]),
-        'ded_avg_all': avg(list(ded.values())),
-        'sum_all': sum(sal.values()), 'ded_sum_all': sum(ded.values()),
-        'ytd': ytd_block('net_salary'), 'ded_ytd': ytd_block('deductions_total'),
-        'ytd_year': upto.year, 'ytd_upto': upto.strftime('%d.%m.%Y'), 'prev_year': upto.year - 1,
-        'max_salary': person_record('salary', max),
-        'min_salary': person_record('salary', min),
-        'max_bonus': person_record('bonus', max),
-        'max_overtime': person_record('overtime', max),
-        'longest_vacation': best_vac,
+    st.update({
         'sick_most_cur': sick_extreme(upto.year, True), 'sick_most_prev': sick_extreme(upto.year - 1, True),
         'sick_least_cur': sick_extreme(upto.year, False), 'sick_least_prev': sick_extreme(upto.year - 1, False),
-    }
+    })
+    return st
 
 
 def _collect(user_ids):

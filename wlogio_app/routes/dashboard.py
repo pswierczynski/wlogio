@@ -332,6 +332,40 @@ def _today_break_entry_id(user_id):
     return None
 
 
+def _leave_end(user_id, entry_type, start, holidays_cache):
+    """
+    Ostatni dzień ciągłego urlopu/zwolnienia tego samego rodzaju, liczony od `start`.
+    Weekendy i święta pomiędzy dniami nieobecności nie przerywają serii.
+    """
+    from datetime import timedelta
+    from wlogio_app.holidays import holidays_for
+    rows = (WorkEntry.query
+            .filter(WorkEntry.user_id == user_id, WorkEntry.date > start,
+                    WorkEntry.date <= start + timedelta(days=400))
+            .all())
+    types = {r.date: r.entry_type for r in rows}
+    end, day = start, start
+    for _ in range(400):
+        day += timedelta(days=1)
+        t = types.get(day)
+        if t == entry_type:
+            end = day
+            continue
+        if day.year not in holidays_cache:
+            holidays_cache[day.year] = holidays_for(user_id, day.year)
+        if t == 'holiday' or (t is None and (day.weekday() >= 5 or day in holidays_cache[day.year])):
+            continue
+        break
+    return end
+
+
+def _absent_since(user_id, today):
+    """Data ostatniego dnia pracy pracownika (None = brak historii pracy)."""
+    return (db.session.query(db.func.max(WorkEntry.date))
+            .filter(WorkEntry.user_id == user_id, WorkEntry.entry_type == 'work',
+                    WorkEntry.time_start.isnot(None), WorkEntry.date <= today).scalar())
+
+
 def get_employee_work_flags(employee_ids):
     """
     Znaczniki do obramowania kart pracowników na liście:
@@ -394,6 +428,7 @@ def get_employee_work_flags(employee_ids):
 
     flags = {}
     for uid in employee_ids:
+        hol_cache = {}
         entry  = get_today_entry(uid)
         status = compute_status(entry)
         t_start, t_end, t_break, t_break_min = _today_times(entry)
@@ -418,14 +453,16 @@ def get_employee_work_flags(employee_ids):
             text = 'Na przerwie'
         elif missing:
             text = 'Brak zakończenia pracy'
-        elif badge in LEAVE_TEXT:
-            text = LEAVE_TEXT[badge]
+        elif badge in LEAVE_TEXT and entry is not None:
+            end = _leave_end(uid, entry.entry_type, entry.date, hol_cache)
+            text = f"{LEAVE_TEXT[badge]} do {end.strftime('%d.%m.%Y')}"
         elif badge in BADGE_LABELS:
             text = BADGE_LABELS[badge]
         elif t_end:
             text = f'Zakończono o {t_end}'
         else:
-            text = 'Brak aktywności'
+            since = _absent_since(uid, today) if entry is None else None
+            text = f"Nieobecny od {since.strftime('%d.%m.%Y')}" if since else 'Brak aktywności'
         flags[uid] = {
             'time_start':    t_start,
             'time_end':      t_end,

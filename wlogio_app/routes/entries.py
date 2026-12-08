@@ -257,6 +257,7 @@ def add():
 
     return render_template('entries/form.html',
                            entry=None,
+                           target_name=(target.name if current_user.is_company else None),
                            hidden_types=target.hidden_types | ({'holiday'} if is_employee else set()),
                            entry_types=ENTRY_TYPES,
                            today=today.strftime('%Y-%m-%d'),
@@ -657,6 +658,7 @@ def edit(entry_id):
 
     return render_template('entries/form.html',
                            entry=entry,
+                           target_name=(target.name if current_user.is_company else None),
                            hidden_types=(target.hidden_types | ({'holiday'} if current_user.account_type == 'employee' else set())) - {entry.entry_type} - ({'remote'} if entry.is_remote else set()),
                            entry_types=ENTRY_TYPES,
                            today=entry.date.strftime('%Y-%m-%d'),

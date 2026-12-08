@@ -36,7 +36,8 @@
             </p>
             {% endif %}
 
-            {% if stats and is_company %}
+            {% if stats %}
+            {% set ytd_lbl = stats.ytd_year ~ ' (do ' ~ stats.ytd_upto ~ ')' %}
             <div class="grid gap-3 lg:grid-cols-3">
                 <div class="rounded-xl border border-base-200 px-4 py-2">
                     <div class="text-xs font-bold uppercase tracking-wide text-base-content/50 pt-2">Średnie</div>
@@ -52,56 +53,30 @@
                 <div class="rounded-xl border border-base-200 px-4 py-2">
                     <div class="text-xs font-bold uppercase tracking-wide text-base-content/50 pt-2">Sumy</div>
                     {{ stat('Suma wynagrodzeń przez cały okres', pln(stats.sum_all)) }}
-                    {{ stat('Suma wynagrodzeń w ' ~ stats.ytd_year ~ ' (do ' ~ stats.ytd_upto ~ ')', pln(stats.ytd.value), 'rok wcześniej: ' ~ pln(stats.ytd.prev)) }}
+                    {{ stat('Suma wynagrodzeń w ' ~ ytd_lbl, pln(stats.ytd.value), 'rok wcześniej: ' ~ pln(stats.ytd.prev)) }}
                     {{ cmp('Porównanie z tym samym okresem rok wcześniej', stats.ytd) }}
                     <div class="h-2"></div>
                     {{ stat('Suma potrąceń przez cały okres', pln(stats.ded_sum_all)) }}
-                    {{ stat('Suma potrąceń w ' ~ stats.ytd_year ~ ' (do ' ~ stats.ytd_upto ~ ')', pln(stats.ded_ytd.value), 'rok wcześniej: ' ~ pln(stats.ded_ytd.prev)) }}
+                    {{ stat('Suma potrąceń w ' ~ ytd_lbl, pln(stats.ded_ytd.value), 'rok wcześniej: ' ~ pln(stats.ded_ytd.prev)) }}
                     {{ cmp('Porównanie z tym samym okresem rok wcześniej', stats.ded_ytd) }}
                 </div>
                 <div class="rounded-xl border border-base-200 px-4 py-2">
                     <div class="text-xs font-bold uppercase tracking-wide text-base-content/50 pt-2">Rekordy</div>
-                    {% set r = stats.max_salary %}{{ stat('Najwyższe wynagrodzenie', pln(r.value) if r else None, (r.name ~ ' · ' ~ r.label) if r else None) }}
-                    {% set r = stats.min_salary %}{{ stat('Najniższe wynagrodzenie', pln(r.value) if r else None, (r.name ~ ' · ' ~ r.label) if r else None) }}
-                    {% set r = stats.max_bonus %}{{ stat('Największa premia', pln(r.value) if r else None, (r.name ~ ' · ' ~ r.label) if r else None) }}
-                    {% set r = stats.max_overtime %}{{ stat('Największa ilość nadgodzin w miesiącu', (num(r.value) ~ ' h') if r else None, (r.name ~ ' · ' ~ r.label) if r else None) }}
-                    {% set r = stats.longest_vacation %}{{ stat('Najdłuższy urlop', (r.days ~ ' dni') if r else None, (r.name ~ ' · ' ~ r.range) if r else None) }}
+                    {% set r = stats.max_salary %}{{ stat('Najwyższe wynagrodzenie', pln(r.value) if r else None, ((r.name ~ ' · ' ~ r.label) if r.name else r.label) if r else None) }}
+                    {% set r = stats.min_salary %}{{ stat('Najniższe wynagrodzenie', pln(r.value) if r else None, ((r.name ~ ' · ' ~ r.label) if r.name else r.label) if r else None) }}
+                    {% set r = stats.max_bonus %}{{ stat('Największa premia', pln(r.value) if r else None, ((r.name ~ ' · ' ~ r.label) if r.name else r.label) if r else None) }}
+                    {% set r = stats.max_overtime %}{{ stat('Największa ilość nadgodzin w miesiącu', (num(r.value) ~ ' h') if r else None, ((r.name ~ ' · ' ~ r.label) if r.name else r.label) if r else None) }}
+                    {% set r = stats.longest_vacation %}{{ stat('Najdłuższy urlop', (r.days ~ ' dni') if r else None, ((r.name ~ ' · ' ~ r.range) if r.name else r.range) if r else None) }}
+                    {% if is_company %}
                     <div class="h-2"></div>
-                    {% set r = stats.sick_most_cur %}{{ stat('Najwięcej zwolnień lekarskich w ' ~ stats.ytd_year ~ ' (do ' ~ stats.ytd_upto ~ ')', (r.days ~ ' dni') if r else None, r.names if r else None) }}
-                    {% set r = stats.sick_most_prev %}{{ stat('Najwięcej zwolnień lekarskich w ' ~ stats.prev_year, (r.days ~ ' dni') if r else None, r.names if r else None) }}
+                    {% set r = stats.sick_most_cur %}{{ stat('Najwięcej zwolnień lek. w ' ~ ytd_lbl, (r.days ~ ' dni') if r else None, r.names if r else None) }}
+                    {% set r = stats.sick_most_prev %}{{ stat('Najwięcej zwolnień lek. ' ~ stats.prev_label, (r.days ~ ' dni') if r else None, r.names if r else None) }}
                     <div class="h-2"></div>
-                    {% set r = stats.sick_least_cur %}{{ stat('Najmniej zwolnień lekarskich w ' ~ stats.ytd_year ~ ' (do ' ~ stats.ytd_upto ~ ')', (r.days ~ ' dni') if r else None, r.names if r else None) }}
-                    {% set r = stats.sick_least_prev %}{{ stat('Najmniej zwolnień lekarskich w ' ~ stats.prev_year, (r.days ~ ' dni') if r else None, r.names if r else None) }}
-                </div>
-            </div>
-            {% elif stats %}
-            <div class="grid gap-3 lg:grid-cols-3">
-                <div class="rounded-xl border border-base-200 px-4 py-2">
-                    <div class="text-xs font-bold uppercase tracking-wide text-base-content/50 pt-2">Średnie</div>
-                    {{ stat('Średnie miesięczne wynagrodzenie w tym roku', pln(stats.avg_this_year) if stats.avg_this_year is not none else None) }}
-                    {{ stat('Średnie miesięczne wynagrodzenie w poprzednim roku', pln(stats.avg_prev_year) if stats.avg_prev_year is not none else None) }}
-                    {{ stat('Średnie wynagrodzenie przez cały okres', pln(stats.avg_all)) }}
-                    {{ stat('Średnia stawka wynagrodzenia', (num(stats.avg_rate) ~ ' zł/h') if stats.avg_rate else None) }}
-                </div>
-                <div class="rounded-xl border border-base-200 px-4 py-2">
-                    <div class="text-xs font-bold uppercase tracking-wide text-base-content/50 pt-2">Sumy</div>
-                    {{ stat('Suma zarobiona przez cały okres', pln(stats.sum_all)) }}
-                    {{ stat('Suma zarobiona w ' ~ stats.ytd_year ~ ' (do ' ~ stats.ytd_upto ~ ')', pln(stats.ytd),
-                            ('rok wcześniej: ' ~ pln(stats.ytd_prev))) }}
-                    {% set d = stats.ytd_diff %}
-                    {{ stat('Porównanie z tym samym okresem rok wcześniej',
-                            ('+' if d > 0 else ('−' if d < 0 else '')) ~ pln(d|abs),
-                            (('+' if stats.ytd_pct > 0 else ('−' if stats.ytd_pct < 0 else '')) ~ num(stats.ytd_pct|abs) ~ ' %') if stats.ytd_pct is not none else None,
-                            'text-success' if d > 0 else ('text-error' if d < 0 else '')) }}
-                </div>
-                <div class="rounded-xl border border-base-200 px-4 py-2">
-                    <div class="text-xs font-bold uppercase tracking-wide text-base-content/50 pt-2">Rekordy</div>
-                    {{ stat('Najwyższe wynagrodzenie', pln(stats.max_salary.value), stats.max_salary.label) }}
-                    {{ stat('Najniższe wynagrodzenie', pln(stats.min_salary.value), stats.min_salary.label) }}
-                    {{ stat('Największa premia', pln(stats.max_bonus.value) if stats.max_bonus else None, stats.max_bonus.label if stats.max_bonus else None) }}
-                    {{ stat('Największa ilość nadgodzin w miesiącu', (num(stats.max_overtime.value) ~ ' h') if stats.max_overtime else None, stats.max_overtime.label if stats.max_overtime else None) }}
-                    {{ stat('Najdłuższy urlop', (stats.longest_vacation.days ~ ' dni') if stats.longest_vacation else None, stats.longest_vacation.range if stats.longest_vacation else None) }}
-                    {{ stat('Najdłuższe zwolnienie lekarskie', (stats.longest_sick.days ~ ' dni') if stats.longest_sick else None, stats.longest_sick.range if stats.longest_sick else None) }}
+                    {% set r = stats.sick_least_cur %}{{ stat('Najmniej zwolnień lek. w ' ~ ytd_lbl, (r.days ~ ' dni') if r else None, r.names if r else None) }}
+                    {% set r = stats.sick_least_prev %}{{ stat('Najmniej zwolnień lek. ' ~ stats.prev_label, (r.days ~ ' dni') if r else None, r.names if r else None) }}
+                    {% else %}
+                    {% set r = stats.longest_sick %}{{ stat('Najdłuższe zwolnienie lekarskie', (r.days ~ ' dni') if r else None, r.range if r else None) }}
+                    {% endif %}
                 </div>
             </div>
             {% endif %}
