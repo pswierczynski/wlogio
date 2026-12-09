@@ -7,7 +7,7 @@ from decimal import Decimal
 from wlogio_app import db
 from wlogio_app.models import MonthConfig, MonthDeduction, VacationBalance, User, HIDEABLE_TYPES
 from wlogio_app.periods import MAX_START_DAY
-from wlogio_app.scope import get_effective_user, require_effective_user
+from wlogio_app.scope import get_effective_user, require_effective_user, local_today
 from wlogio_app.calculator import (
     resolver_for_user,
     get_working_days_in_billing_period_from_config,
@@ -131,9 +131,10 @@ def index():
     )
     balance = get_or_create_vacation_balance(current_user.id, db.session)
     vacation_total_now = effective_carry(balance, db.session) + balance.vacation_total - balance.carry_over
-    current_year = resolver_for_user(current_user.id).key_for(date.today())[0]
+    today = local_today()
+    current_year, current_month = resolver_for_user(current_user.id).key_for(today)[:2]
     return render_template('settings/index.html', configs=configs, balance=balance, vacation_total_now=vacation_total_now,
-                           current_year=current_year,
+                           current_year=current_year, current_month=current_month, today=today,
                            MONTH_NAMES=MONTH_NAMES, company_placeholder=False,
                            hide_amounts=current_user.amounts_hidden,
                            HIDEABLE_TYPES=HIDEABLE_TYPES)

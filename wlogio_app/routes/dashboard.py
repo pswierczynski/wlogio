@@ -777,9 +777,12 @@ def employee_settings(employee_id):
         .all()
     )
     balance = get_or_create_vacation_balance(employee.id, db.session)
+    _today = local_today()
+    _cur = resolver_for_user(employee.id).key_for(_today)
     return render_template(
         'settings/index.html',
         configs=configs, balance=balance, MONTH_NAMES=MONTH_NAMES,
+        current_year=_cur[0], current_month=_cur[1], today=_today,
         company_placeholder=False, settings_employee=employee,
         settings_home=url_for('dashboard.employee_settings', employee_id=employee.id),
     )

@@ -2,6 +2,7 @@
 {% block title %}Panel pracy{% endblock %}
 
 {% from "_employee_bar.html" import employee_bar %}
+{% from "_period_marks.html" import year_mark, month_mark %}
 {% block content %}
 
 {% if viewing_employee %}
@@ -107,6 +108,7 @@
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
                 </svg>
                 <span class="font-bold text-base sm:text-lg">{{ year }}</span>
+                {% if year == current_year %}{{ year_mark() }}{% endif %}
             </div>
             {% set yr_h = namespace(v=0) %}
             {% set yr_sal = namespace(v=0) %}
@@ -155,7 +157,7 @@
                             </svg>
                             <span class="font-semibold text-sm sm:text-base">{{ month.month_name }}</span>
                             {% if month.is_current %}
-                            <span class="badge badge-primary badge-xs py-1 h-5">aktualny</span>
+                            {{ month_mark(employee_today) }}
                             {% endif %}
                         </div>
 

@@ -2,6 +2,7 @@
 {% block title %}Ustawienia{% endblock %}
 
 {% from "_employee_bar.html" import employee_bar %}
+{% from "_period_marks.html" import year_mark, month_mark %}
 {% block content %}
 <div class="w-full">
     {% if settings_employee %}
@@ -213,9 +214,7 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
                                 </svg>
                                 <span class="font-bold text-base">{{ year }}</span>
-                                {% if year == current_cfg_year %}
-                                <span class="badge badge-primary badge-xs py-1 h-5">aktualny</span>
-                                {% endif %}
+                                {% if year == current_cfg_year %}{{ year_mark() }}{% endif %}
                             </div>
 
                             <span class="text-xs text-base-content/40">
@@ -246,7 +245,10 @@
                                         {# Kliknięcie w pasek miesiąca otwiera jego ustawienia (jak edycja dnia w panelu pracy) #}
                                         <tr class="hover transition-colors{% if can_edit %} cursor-pointer{% endif %}"
                                             {% if can_edit %}onclick="window.location.href='{{ url_for('settings.month_config', year=config.billing_year, month=config.billing_month) }}'"{% endif %}>
-                                            <td class="font-medium whitespace-nowrap">{{ MONTH_NAMES.get(config.billing_month) }}</td>
+                                            <td class="font-medium whitespace-nowrap">
+                                                <span class="inline-flex items-center gap-2">{{ MONTH_NAMES.get(config.billing_month) }}
+                                                {% if config.billing_year == current_cfg_year and config.billing_month == current_month %}{{ month_mark(today) }}{% endif %}</span>
+                                            </td>
                                             {% if not hide_amounts %}
                                             <td class="text-center whitespace-nowrap">{{ '%g' % (config.hourly_rate|float) }} zł/h</td>
                                             {% endif %}
