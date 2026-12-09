@@ -1,10 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Limity urlopów{% endblock %}
 
+{% from "_employee_bar.html" import employee_bar %}
 {% block content %}
 <div class="w-full">
+    {% if current_user.is_company and nav_effective_user %}
+    {{ employee_bar(nav_effective_user, settings_home or url_for('settings.index'), 'Ustawienia') }}
+    {% endif %}
     <div class="flex items-center gap-3 mb-6">
-        <a href="{{ (settings_home or url_for('settings.index')) }}" class="btn btn-ghost btn-sm">← Wróć</a>
+        {% if not current_user.is_company %}<a href="{{ (settings_home or url_for('settings.index')) }}" class="btn btn-ghost btn-sm">← Wróć</a>{% endif %}
         <h1 class="text-xl font-bold">Limity urlopów</h1>
     </div>
 
