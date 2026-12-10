@@ -29,7 +29,7 @@ window.WLOGIO_APP_URL = (typeof window.WLOGIO_APP_URL === "string") ? window.WLO
       return;
     }
     var groups = [
-      ".head", ".step", ".feature-item", ".chip", ".acc-card", ".plan-card",
+      ".head", ".step", ".panel-item", ".chip", ".acc-card", ".plan-card",
       ".billing-toggle", ".terminal-copy > *", ".terminal-art", ".faq-item",
       ".cta-band", ".stat", ".reg-card", ".reg-actions", ".reg-hero .wrap > *"
     ];
