@@ -13,26 +13,25 @@
     .emp-card-vacation .emp-name    { color: #0565FE; }  /* urlop (każdego rodzaju) */
     .emp-card-sick .emp-name        { color: #E63946; }  /* zwolnienie lekarskie */
 
-    /* Obramowanie zdjęcia wg statusu — kolory jak w Terminalu */
-    /* 2 px białego odstępu między zdjęciem a kolorową ramką (3 px) — jak w Terminalu */
-    .emp-ring-working  { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #16C72E; }
-    .emp-ring-break    { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #FA930D; }
-    .emp-ring-vacation { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #0565FE; }
-    .emp-ring-sick     { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #E63946; }
+    /* Obramowanie zdjęcia wg statusu — kolory jak w Terminalu.
+       2 px białego odstępu + 3 px kolorowej ramki. Biały odstęp to statyczny box-shadow,
+       a kolorowa ramka to pseudo-element (::after) — pulsuje tylko przez transform: scale,
+       czyli animacja idzie na GPU i nie przerysowuje strony (płynnie także na telefonie). */
+    .emp-ring-working, .emp-ring-break, .emp-ring-vacation, .emp-ring-sick { position: relative; box-shadow: 0 0 0 2px #fff; }
+    .emp-ring-working  { --ring: #16C72E; }
+    .emp-ring-break    { --ring: #FA930D; }
+    .emp-ring-vacation { --ring: #0565FE; }
+    .emp-ring-sick     { --ring: #E63946; }
+    .emp-ring-working::after, .emp-ring-break::after, .emp-ring-vacation::after, .emp-ring-sick::after {
+        content: ''; position: absolute; inset: -5px; box-sizing: border-box;
+        border: 3px solid var(--ring); border-radius: 50%; pointer-events: none;
+        will-change: transform; animation: empPulse 1.7s ease-in-out infinite;
+    }
     .emp-ring-idle     { box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(0, 0, 0, 0.08); }
-
-    /* Pulsowanie obramowania (sam rozmiar, bez zmiany koloru) — jak na ekranie głównym Terminala.
-       Nieobecni (idle) bez pulsowania. */
-    .emp-ring-working  { animation: empPulseWorking  1.7s ease-in-out infinite; }
-    .emp-ring-break    { animation: empPulseBreak    1.7s ease-in-out infinite; }
-    .emp-ring-vacation { animation: empPulseVacation 1.7s ease-in-out infinite; }
-    .emp-ring-sick     { animation: empPulseSick     1.7s ease-in-out infinite; }
-    @keyframes empPulseWorking  { 0%, 100% { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #16C72E; } 50% { box-shadow: 0 0 0 2px #fff, 0 0 0 6px #16C72E; } }
-    @keyframes empPulseBreak    { 0%, 100% { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #FA930D; } 50% { box-shadow: 0 0 0 2px #fff, 0 0 0 6px #FA930D; } }
-    @keyframes empPulseVacation { 0%, 100% { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #0565FE; } 50% { box-shadow: 0 0 0 2px #fff, 0 0 0 6px #0565FE; } }
-    @keyframes empPulseSick     { 0%, 100% { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #E63946; } 50% { box-shadow: 0 0 0 2px #fff, 0 0 0 6px #E63946; } }
+    /* Nieobecni (idle) bez pulsowania. */
+    @keyframes empPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
     @media (prefers-reduced-motion: reduce) {
-        .emp-ring-working, .emp-ring-break, .emp-ring-vacation, .emp-ring-sick { animation: none; }
+        .emp-ring-working::after, .emp-ring-break::after, .emp-ring-vacation::after, .emp-ring-sick::after { animation: none; }
     }
 
     /* Badge pracownika po prawej stronie bloku; bez badge'a — puste kółko
@@ -135,8 +134,8 @@
 
         <div class="flex items-center gap-4 min-w-0 flex-1 min-[1440px]:flex-none min-[1440px]:w-[240px]">
             {% if employee.avatar %}
-            <div data-emp-avatar class="w-9 h-9 rounded-full overflow-hidden shrink-0 emp-ring-{{ fl.group if fl and fl.group in ('vacation', 'sick') else (fl.status if fl else 'idle') }}">
-                <img src="{{ employee.avatar }}" alt="" class="w-full h-full object-cover"/>
+            <div data-emp-avatar class="w-9 h-9 rounded-full shrink-0 emp-ring-{{ fl.group if fl and fl.group in ('vacation', 'sick') else (fl.status if fl else 'idle') }}">
+                <img src="{{ employee.avatar }}" alt="" class="w-full h-full object-cover rounded-full"/>
             </div>
             {% else %}
             <div data-emp-avatar style="background-color: {{ avatar_color(employee.id) }};" class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 emp-ring-{{ fl.group if fl and fl.group in ('vacation', 'sick') else (fl.status if fl else 'idle') }}">
