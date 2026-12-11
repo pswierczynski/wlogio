@@ -235,8 +235,10 @@
                                 <table class="table table-fixed w-full">
                                     <thead>
                                         <tr class="text-xs text-base-content/50 bg-base-200/50">
-                                            <th>Miesiąc</th>
+                                            <th class="w-[40%] md:w-[30%]">Miesiąc</th>
                                             {% if not hide_amounts %}<th class="text-center">Stawka</th>{% endif %}
+                                            {% if not hide_amounts %}<th class="hidden md:table-cell text-right">Premia</th>
+                                            <th class="hidden md:table-cell text-right">Potrącenia</th>{% endif %}
                                             <th class="text-right">Wymagane</th>
                                         </tr>
                                     </thead>
@@ -246,11 +248,15 @@
                                         <tr class="hover transition-colors{% if can_edit %} cursor-pointer{% endif %}"
                                             {% if can_edit %}onclick="window.location.href='{{ url_for('settings.month_config', year=config.billing_year, month=config.billing_month) }}'"{% endif %}>
                                             <td class="font-medium whitespace-nowrap">
-                                                <span class="inline-flex items-center gap-2">{{ MONTH_NAMES.get(config.billing_month) }}
-                                                {% if config.billing_year == current_cfg_year and config.billing_month == current_month %}{{ month_mark(today) }}{% endif %}</span>
+                                                <span class="inline-flex flex-col items-start gap-0.5 xl:flex-row xl:items-center xl:gap-2">{{ MONTH_NAMES.get(config.billing_month) }}
+                                                {% if config.billing_year == current_cfg_year and config.billing_month == current_month %}{{ month_mark(today, true) }}{% endif %}</span>
                                             </td>
                                             {% if not hide_amounts %}
                                             <td class="text-center whitespace-nowrap">{{ '%g' % (config.hourly_rate|float) }} zł/h</td>
+                                            <td class="hidden md:table-cell text-right whitespace-nowrap">{% if config.bonus and config.bonus|float != 0 %}{{ '%g' % (config.bonus|float) }} zł{% else %}<span class="text-base-content/30">—</span>{% endif %}</td>
+                                            <td class="hidden md:table-cell text-right whitespace-nowrap">
+                                                {% if config.deductions %}{% for d in config.deductions %}{{ '%g' % (d.value|float) }}{{ '%' if d.kind == 'percent' else ' zł' }}{% if not loop.last %} + {% endif %}{% endfor %}{% else %}<span class="text-base-content/30">—</span>{% endif %}
+                                            </td>
                                             {% endif %}
                                             <td class="text-right whitespace-nowrap">{% if config.expected_hours %}{{ '%g' % (config.expected_hours|float) }}h{% else %}—{% endif %}</td>
                                         </tr>
