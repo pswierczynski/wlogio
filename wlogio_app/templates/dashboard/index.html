@@ -212,6 +212,7 @@
                                             <th class="col-check"></th>
                                             <th class="col-type font-semibold">Typ</th>
                                             <th class="col-date font-semibold">Data</th>
+                                            <th class="md:hidden col-range font-semibold text-center">Od–do</th>
                                             <th class="hidden md:table-cell col-time font-semibold">Przyjście</th>
                                             <th class="hidden md:table-cell col-time font-semibold">Wyjście</th>
                                             <th class="hidden md:table-cell col-break font-semibold">Przerwa</th>
@@ -340,6 +341,11 @@
                                             <td class="col-date font-medium text-sm whitespace-nowrap">
                                                 {% if can_modify or can_note_only %}<a href="{{ url_for('entries.edit', entry_id=entry.id) }}" class="{% if missing_end %}text-error{% endif %}" title="{{ 'Edytuj dzień' if can_modify else 'Edytuj notatkę' }}">{{ entry.date.strftime('%d.%m.%Y') }}</a>
                                                 {% else %}<span class="{% if missing_end %}text-error{% endif %}">{{ entry.date.strftime('%d.%m.%Y') }}</span>{% endif %}
+                                            </td>
+
+                                            {# Telefon: jedna kolumna "od–do" zamiast ukrytych Przyjście/Wyjście (zawija się po myślniku, gdy brakuje miejsca) #}
+                                            <td class="md:hidden col-range text-base-content/70">
+                                                {% if entry.time_start or entry.time_end %}{{ entry.time_start.strftime('%H:%M') if entry.time_start else '—' }}–&#8203;{{ entry.time_end.strftime('%H:%M') if entry.time_end else '…' }}{% else %}—{% endif %}
                                             </td>
 
                                             <td class="hidden md:table-cell col-time text-base-content/70 text-sm whitespace-nowrap">
