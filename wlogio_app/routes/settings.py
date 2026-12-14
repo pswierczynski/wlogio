@@ -274,6 +274,19 @@ def apply_profile_action(target, is_self):
             db.session.commit()
             flash('Hasło zmienione.', 'success')
 
+    elif action == 'regenerate_pin':
+        # Losowy nowy PIN: konto indywidualne dla siebie albo konto firmowe dla swojego
+        # pracownika (is_self=False wywołuje wyłącznie dashboard.employee_profile po
+        # sprawdzeniu, że pracownik należy do firmy). Pracownik i konto firmowe — nie.
+        allowed = (is_self and target.account_type == 'individual') or \
+                  (not is_self and target.account_type == 'employee')
+        if not allowed:
+            flash('Brak uprawnień do zmiany PIN-u.', 'error')
+        else:
+            target.generate_pin()
+            db.session.commit()
+            flash('PIN zmieniony na nowy, losowy.', 'success')
+
     elif action == 'change_terminal_password':
         # Tylko własne konto indywidualne/firmowe (pracownik nie ma terminala).
         new_password = request.form.get('new_terminal_password', '')

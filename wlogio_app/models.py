@@ -119,7 +119,12 @@ class User(UserMixin, db.Model):
         return check_password_hash(self.terminal_password_hash, password)
 
     def generate_pin(self):
-        self.pin = str(random.randint(1000, 9999))
+        """Losuje 4-cyfrowy PIN (1000–9999), zawsze inny niż dotychczasowy."""
+        old = self.pin
+        new = str(random.randint(1000, 9999))
+        while new == old:
+            new = str(random.randint(1000, 9999))
+        self.pin = new
         return self.pin
 
     @property
