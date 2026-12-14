@@ -64,16 +64,33 @@ def _longest_run(months, types, uid=None):
     return best
 
 
-def _ytd_sum(user_ids, year, upto, field='net_salary'):
-    """Suma wynagrodzeń od 1 stycznia roku `year` do daty `upto` (włącznie) — tylko pełne miesiące."""
+def _vals(m):
+    """
+    Wartości miesiąca do analizy. Miesiąc zakończony: faktyczne sumy. Bieżący (niepełny):
+    prognoza — wymagane godziny + dotychczasowe nadgodziny, wynagrodzenie i potrącenia
+    liczone jak prognoza z panelu pracy (z nadgodzinami i premią).
+    """
+    s = m['summary']
+    if m['is_current']:
+        return {'salary': m['forecast'], 'deductions': m['forecast_deductions'],
+                'hours': s['expected_hours'] + s['overtime_hours']}
+    return {'salary': s['net_salary'], 'deductions': s['deductions_total'], 'hours': s['total_hours']}
+
+
+def _ytd_sum(user_ids, year, upto, field='salary'):
+    """
+    Suma od 1 stycznia roku `year` do miesiąca bieżącego okresu każdego konta (dla roku
+    poprzedniego — do tego samego miesiąca). Bieżący miesiąc wchodzi jako prognoza.
+    """
     total = 0.0
     for uid in user_ids:
-        months, _ = build_months_data(uid, date_from=date(year, 1, 1), date_to=upto,
-                                      include_empty_current=False)
+        months, current_key = build_months_data(uid, date_from=date(year, 1, 1),
+                                                include_empty_current=False, inherit_config=True)
+        limit = current_key[1] if current_key[0] == upto.year else upto.month
         for m in months:
-            if m['year'] != year:
+            if m['year'] != year or m['month'] > limit or not m['entries']:
                 continue
-            total += m['summary'][field]
+            total += _vals(m)[field]
     return total
 
 
@@ -118,13 +135,13 @@ def _base_stats(user_ids, names, totals, extras, leaves):
     ded = {k: v['deductions'] for k, v in totals.items()}
     rates = [e['rate'] for e in extras if e['rate'] and e['rate'] > 0]
 
-    # bieżący miesiąc jest niepełny — sumy do końca ostatniego pełnego miesiąca
-    upto = today.replace(day=1) - timedelta(days=1)
+    # sumy narastające: od stycznia do końca bieżącego miesiąca (bieżący jako prognoza)
+    upto = date(today.year, today.month, pycal.monthrange(today.year, today.month)[1])
     prev_upto = date(upto.year - 1, upto.month, pycal.monthrange(upto.year - 1, upto.month)[1])
 
     def ytd_block(field):
         cur = _ytd_sum(user_ids, upto.year, upto, field)
-        prev = _ytd_sum(user_ids, upto.year - 1, prev_upto, field)
+        prev = _ytd_sum(user_ids, upto.year - 1, upto, field)
         return {'value': cur, 'prev': prev, 'diff': cur - prev, 'pct': ((cur - prev) / prev * 100) if prev else None}
 
     def person_record(field, pick):
@@ -132,7 +149,7 @@ def _base_stats(user_ids, names, totals, extras, leaves):
         if not rows:
             return None
         best = pick(rows, key=lambda e: e[field])
-        return {'value': best[field], 'label': _label(best['key']),
+        return {'value': best[field], 'label': _label(best['key']) + (' (prognoza)' if best.get('forecast') else ''),
                 'name': names.get(best['uid'], '?') if names else None}
 
     def best_leave(kind):
@@ -151,7 +168,7 @@ def _base_stats(user_ids, names, totals, extras, leaves):
         'ded_avg_prev_year': avg([v for k, v in ded.items() if k[0] == prev_year]),
         'ded_avg_all': avg(list(ded.values())),
         'sum_all': sum(sal.values()), 'ded_sum_all': sum(ded.values()),
-        'ytd': ytd_block('net_salary'), 'ded_ytd': ytd_block('deductions_total'),
+        'ytd': ytd_block('salary'), 'ded_ytd': ytd_block('deductions'),
         'ytd_year': upto.year, 'ytd_upto': upto.strftime('%d.%m.%Y'), 'prev_year': upto.year - 1,
         'prev_label': 'w poprzednim roku' if upto.year == today.year else f'w {upto.year - 1}',
         'max_salary': person_record('salary', max),
@@ -204,31 +221,34 @@ def _stats_company(user_ids, names, totals, extras, leaves):
 def _collect(user_ids):
     """
     Sumuje miesiące rozliczeniowe wskazanych kont: {(rok, miesiąc): dict sum}.
-    Bieżący miesiąc (niepełny) i przyszłe, planowane miesiące nie wchodzą do analizy;
-    bieżący miesiąc zostaje uwzględniony dopiero po rozpoczęciu kolejnego.
+    Bieżący (niepełny) miesiąc wchodzi do analizy jako prognoza (patrz _vals);
+    przyszłe, planowane miesiące nie wchodzą.
     """
     totals = {}
     extras = []           # rekordy per konto i miesiąc (premia, nadgodziny, stawka)
     leaves = {'vacation': [], 'sick': []}   # najdłuższe serie nieobecności per konto
     for uid in user_ids:
-        months, current_key = build_months_data(uid, include_empty_current=False)
-        past = [m for m in months if not m['is_current']]
-        leaves['vacation'].append((uid, _longest_run(past, VACATION_TYPES, uid)))
-        leaves['sick'].append((uid, _longest_run(past, SICK_TYPES, uid)))
-        for m in months:
-            if not m['entries'] or m['is_current'] or (m['year'], m['month']) >= current_key:
+        months, current_key = build_months_data(uid, include_empty_current=False, inherit_config=True)
+        upto_now = [m for m in months if (m['year'], m['month']) <= current_key]
+        leaves['vacation'].append((uid, _longest_run(upto_now, VACATION_TYPES, uid)))
+        leaves['sick'].append((uid, _longest_run(upto_now, SICK_TYPES, uid)))
+        for m in upto_now:
+            if not m['entries']:
                 continue
             s = m['summary']
-            row = {'salary': s['net_salary'], 'hours': s['total_hours'],
+            v = _vals(m)
+            row = {'salary': v['salary'], 'hours': v['hours'],
                    'vacation': s['vacation_days'] + s['on_demand_days'], 'sick': s['sick_days']}
             key = (m['year'], m['month'])
-            extras.append({'uid': uid, 'key': key, 'salary': s['net_salary'], 'deductions': s['deductions_total'],
+            extras.append({'uid': uid, 'key': key, 'salary': v['salary'], 'deductions': v['deductions'],
                            'sick': s['sick_days'], 'bonus': s['bonus'], 'overtime': s['overtime_hours'],
-                           'rate': m['hourly_rate']})
-            t = totals.setdefault(key, {'salary': 0.0, 'hours': 0.0, 'vacation': 0, 'sick': 0, 'deductions': 0.0})
-            t['deductions'] += s['deductions_total']
-            for k, v in row.items():
-                t[k] += v
+                           'rate': m['hourly_rate'], 'forecast': m['is_current']})
+            t = totals.setdefault(key, {'salary': 0.0, 'hours': 0.0, 'vacation': 0, 'sick': 0, 'deductions': 0.0,
+                                        'forecast': False})
+            t['deductions'] += v['deductions']
+            t['forecast'] = t['forecast'] or m['is_current']
+            for k, val in row.items():
+                t[k] += val
     return totals, extras, leaves
 
 
@@ -240,13 +260,14 @@ def _series(totals):
     rows = []
     y, m = y0, m0
     while (y, m) <= (y1, m1):
-        t = totals.get((y, m), {'salary': 0.0, 'hours': 0.0, 'vacation': 0, 'sick': 0})
+        t = totals.get((y, m), {'salary': 0.0, 'hours': 0.0, 'vacation': 0, 'sick': 0, 'forecast': False})
         rows.append({
             'label': f'{MONTH_SHORT[m]} {y}',
             'salary': round(t['salary'], 2),
             'hours': round(t['hours'], 2),
             'vacation': t['vacation'],
             'sick': t['sick'],
+            'forecast': t['forecast'],
         })
         m += 1
         if m > 12:

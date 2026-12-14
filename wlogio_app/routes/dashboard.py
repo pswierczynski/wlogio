@@ -240,7 +240,8 @@ def build_months_data(user_id, date_from=None, date_to=None, include_empty_curre
             overtime_rate=overtime_rate,
             sick_adjustment=summary['sick_adjustment'],
         )
-        forecast = apply_deductions(forecast, deductions)['net']
+        _fc = apply_deductions(forecast, deductions)
+        forecast = _fc['net']
 
         months_data.append({
             'year':          year,
@@ -255,6 +256,7 @@ def build_months_data(user_id, date_from=None, date_to=None, include_empty_curre
             'fixed_salary':  float(config.fixed_salary) if config and config.fixed_salary is not None else None,
             'working_days':  working_days,
             'forecast':      forecast,
+            'forecast_deductions': _fc['total'],
             'earned_to_date': earned_to_date,
             'hours_per_day': hours_per_day,
             'sick_pay_percent': sick_pay_percent,

@@ -248,7 +248,7 @@
                                         <tr class="hover transition-colors{% if can_edit %} cursor-pointer{% endif %}"
                                             {% if can_edit %}onclick="window.location.href='{{ url_for('settings.month_config', year=config.billing_year, month=config.billing_month) }}'"{% endif %}>
                                             <td class="font-medium whitespace-nowrap">
-                                                <span class="inline-flex flex-col items-start gap-0.5 xl:flex-row xl:items-center xl:gap-2">{{ MONTH_NAMES.get(config.billing_month) }}
+                                                <span class="inline-flex flex-row items-center gap-1.5 sm:flex-col sm:items-start sm:gap-0.5 xl:flex-row xl:items-center xl:gap-2">{{ MONTH_NAMES.get(config.billing_month) }}
                                                 {% if config.billing_year == current_cfg_year and config.billing_month == current_month %}{{ month_mark(today, true) }}{% endif %}</span>
                                             </td>
                                             {% if not hide_amounts %}

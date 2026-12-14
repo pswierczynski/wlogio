@@ -37,7 +37,7 @@
             {% endif %}
 
             {% if stats %}
-            {% set ytd_lbl = stats.ytd_year ~ ' (do ' ~ stats.ytd_upto ~ ')' %}
+            {% set ytd_lbl = stats.ytd_year ~ ' (do ' ~ stats.ytd_upto ~ ', z prognozą)' %}
             <div class="grid gap-3 lg:grid-cols-3">
                 <div class="rounded-xl border border-base-200 px-4 py-2">
                     <div class="text-xs font-bold uppercase tracking-wide text-base-content/50 pt-2">Średnie</div>
@@ -92,7 +92,7 @@
             </div>
 
             <div>
-                <div class="text-sm text-base-content/60 mb-2" x-text="subtitle"></div>
+                <div class="text-sm text-base-content/60 mb-2"><span x-text="subtitle"></span>{% if rows and rows[-1].forecast %}<span class="block sm:inline text-xs text-base-content/50"><span class="hidden sm:inline whitespace-pre"> · </span>Bieżący miesiąc: prognoza (linia przerywana)</span>{% endif %}</div>
                 <div class="relative h-72 sm:h-96">
                     <canvas id="analysisChart" aria-label="Wykres miesięczny" role="img"></canvas>
                 </div>
@@ -132,7 +132,12 @@ function analysis() {
             const line = (label, key, color) => ({
                 label, data: ROWS.map(r => r[key]), borderColor: color, backgroundColor: color,
                 borderWidth: 2.5, tension: 0.4, cubicInterpolationMode: 'monotone',
-                pointRadius: ROWS.length > 24 ? 0 : 3, pointHoverRadius: 5,
+                pointHoverRadius: 5,
+                /* bieżący miesiąc (prognoza) — ostatni odcinek linii przerywany, punkt pusty w środku */
+                segment: {borderDash: c => ROWS[c.p1DataIndex] && ROWS[c.p1DataIndex].forecast ? [6, 5] : undefined},
+                pointBackgroundColor: c => ROWS[c.dataIndex] && ROWS[c.dataIndex].forecast ? '#fff' : color,
+                pointBorderColor: color,
+                pointRadius: c => ROWS[c.dataIndex] && ROWS[c.dataIndex].forecast ? 4 : (ROWS.length > 24 ? 0 : 3),
             });
             if (this.metric === 'salary') return [line('Wynagrodzenie', 'salary', GREEN)];
             if (this.metric === 'hours') return [line('Godziny', 'hours', GREEN)];
@@ -153,8 +158,9 @@ function analysis() {
                             backgroundColor: INK, padding: 10, cornerRadius: 8, displayColors: true,
                             callbacks: {label: c => {
                                 const v = c.parsed.y;
-                                if (this.metric === 'salary') return ' ' + fmtPLN(v);
-                                if (this.metric === 'hours') return ' ' + fmtH(v);
+                                const fc = ROWS[c.dataIndex] && ROWS[c.dataIndex].forecast ? ' (prognoza)' : '';
+                                if (this.metric === 'salary') return ' ' + fmtPLN(v) + fc;
+                                if (this.metric === 'hours') return ' ' + fmtH(v) + fc;
                                 return ' ' + c.dataset.label + ': ' + v;
                             }},
                         },
