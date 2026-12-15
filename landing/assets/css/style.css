@@ -192,7 +192,7 @@ body.home .site-header.is-scrolled .btn-register{background:var(--ink); color:#f
 .compare .head{max-width:640px; margin:0 auto 44px; text-align:center;}
 .compare h2{font-size:clamp(24px,3vw,32px);}
 .compare .head p{margin-top:14px; font-size:14.5px; max-width:60ch; margin-left:auto; margin-right:auto;}
-.acc-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:24px; max-width:900px; margin:0 auto;}
+.acc-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:24px; margin:0 auto;}
 .acc-card{position:relative; display:flex; flex-direction:column; background:#fff; border:1px solid var(--hairline); border-radius:var(--radius); padding:36px 34px 32px; transition:transform .25s ease, box-shadow .25s ease;}
 .acc-card:hover{transform:translateY(-3px); box-shadow:0 18px 40px -22px rgba(26,26,25,.35);}
 .acc-dark{background:var(--ink); border-color:var(--ink); color:#fff;}
@@ -221,7 +221,7 @@ body.home .site-header.is-scrolled .btn-register{background:var(--ink); color:#f
 .faq{padding:80px 0 90px; border-top:1px solid var(--hairline);}
 .faq .head{max-width:640px; margin:0 auto 40px; text-align:center;}
 .faq h2{font-size:clamp(24px,3vw,32px);}
-.faq-list{max-width:760px; margin:0 auto;}
+.faq-list{margin:0 auto;}
 .faq-item{border-bottom:1px solid var(--hairline); padding:6px 0;}
 .faq-item summary{
   cursor:pointer; list-style:none; padding:16px 28px 16px 0; font-size:15px; font-weight:600; color:var(--ink);
