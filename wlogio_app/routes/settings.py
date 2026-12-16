@@ -114,6 +114,21 @@ def delete_avatar_from_supabase(user_id):
     return deleted
 
 
+def _user_terminals(user):
+    """
+    Terminale przypisane do konta (tylko podgląd w „Moje konto"). Odporne na brak tabeli
+    `terminals` (przed uruchomieniem migracji SQL): wtedy zwraca pustą listę, a „Moje konto"
+    działa normalnie, tylko bez bloku „Moje terminale".
+    """
+    if user.account_type not in ('individual', 'company'):
+        return []
+    try:
+        return list(user.terminals)
+    except Exception:       # np. ProgrammingError / OperationalError — brak tabeli
+        db.session.rollback()
+        return []
+
+
 @settings_bp.route('/')
 @login_required
 def index():
@@ -329,6 +344,7 @@ def profile():
 
     back_url = url_for('dashboard.index', list=1) if current_user.is_company else None
     return render_template('settings/profile.html', profile_user=current_user, is_self=True,
+                           terminals=_user_terminals(current_user),
                            back_url=back_url)
 
 
