@@ -135,7 +135,8 @@
              x-transition:enter-start="opacity-0"
              x-transition:enter-end="opacity-100">
 
-            <div class="flex flex-col gap-[var(--bar-gap,3px)] pt-[var(--bar-gap,3px)]">
+            <template x-if="openYear === {{ year }}">
+<div class="flex flex-col gap-[var(--bar-gap,3px)] pt-[var(--bar-gap,3px)]">
 
                 {% for month in group.months %}
                 {% set key = month.year ~ '-' ~ month.month %}
@@ -203,7 +204,8 @@
                          x-transition:enter-start="opacity-0"
                          x-transition:enter-end="opacity-100">
 
-                        <div>
+                        <template x-if="openMonth === '{{ key }}'">
+<div>
                             {% if month.entries %}
                             <div class="overflow-x-hidden md:overflow-x-auto">
                                 <table class="table table-sm dash-table w-full">
@@ -482,12 +484,14 @@
                                                             </div>
                             {% endif %}
                         </div>
+</template>
                     </div>
 
                 </div>
                 {% endfor %}
 
             </div>
+</template>
         </div>
 
     </div>
