@@ -76,6 +76,25 @@ def create_app(config_name='default'):
     def avatar_color(user_id):
         return AVATAR_COLORS[(int(user_id or 0) * 7) % len(AVATAR_COLORS)]
 
+    # Skompilowany Tailwind (static/css/app.css) zamiast Tailwind Play CDN. Wersja w URL-u
+    # (czas modyfikacji pliku) pozwala trzymać plik w cache przeglądarki "na zawsze".
+    _css_path = os.path.join(base_dir, 'static', 'css', 'app.css')
+    try:
+        _css_version = str(int(os.path.getmtime(_css_path)))
+    except OSError:
+        _css_version = '0'
+
+    @app.context_processor
+    def inject_css_version():
+        return {'css_version': _css_version}
+
+    @app.after_request
+    def cache_versioned_static(response):
+        from flask import request as _req
+        if _req.path.startswith('/static/') and _req.args.get('v') and response.status_code == 200:
+            response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        return response
+
     @app.context_processor
     def inject_nav_context():
         """

@@ -9,3 +9,4 @@ instance/
 venv/
 .venv/
 migrations/versions/
+frontend/node_modules/
