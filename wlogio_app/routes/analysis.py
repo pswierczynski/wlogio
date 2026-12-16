@@ -9,7 +9,7 @@ funkcji build_months_data() co panel pracy i eksport — bez duplikowania logiki
 import calendar as pycal
 from datetime import date, timedelta
 
-from flask import Blueprint, render_template, abort
+from flask import Blueprint, render_template, abort, g
 from flask_login import login_required, current_user
 
 from wlogio_app.holidays import holidays_for
@@ -64,6 +64,18 @@ def _longest_run(months, types, uid=None):
     return best
 
 
+def _months(uid, **kw):
+    """
+    build_months_data z pamięcią podręczną na czas jednego żądania: analiza potrzebuje tych
+    samych miesięcy kilka razy (sumy, rekordy, narastająco, rok poprzedni) — liczymy raz.
+    """
+    cache = g.setdefault('_analysis_months', {})
+    key = (uid, tuple(sorted(kw.items())))
+    if key not in cache:
+        cache[key] = build_months_data(uid, **kw)
+    return cache[key]
+
+
 def _vals(m):
     """
     Wartości miesiąca do analizy. Miesiąc zakończony: faktyczne sumy. Bieżący (niepełny):
@@ -84,8 +96,8 @@ def _ytd_sum(user_ids, year, upto, field='salary'):
     """
     total = 0.0
     for uid in user_ids:
-        months, current_key = build_months_data(uid, date_from=date(year, 1, 1),
-                                                include_empty_current=False, inherit_config=True)
+        months, current_key = _months(uid, date_from=date(year, 1, 1),
+                                      include_empty_current=False, inherit_config=True)
         limit = current_key[1] if current_key[0] == upto.year else upto.month
         for m in months:
             if m['year'] != year or m['month'] > limit or not m['entries']:
@@ -228,7 +240,7 @@ def _collect(user_ids):
     extras = []           # rekordy per konto i miesiąc (premia, nadgodziny, stawka)
     leaves = {'vacation': [], 'sick': []}   # najdłuższe serie nieobecności per konto
     for uid in user_ids:
-        months, current_key = build_months_data(uid, include_empty_current=False, inherit_config=True)
+        months, current_key = _months(uid, include_empty_current=False, inherit_config=True)
         upto_now = [m for m in months if (m['year'], m['month']) <= current_key]
         leaves['vacation'].append((uid, _longest_run(upto_now, VACATION_TYPES, uid)))
         leaves['sick'].append((uid, _longest_run(upto_now, SICK_TYPES, uid)))

@@ -1,5 +1,6 @@
 import os
 from datetime import date
+from sqlalchemy.orm import selectinload
 from flask import Blueprint, render_template, redirect, url_for, flash, request
 from flask_login import login_required, current_user
 from decimal import Decimal
@@ -126,6 +127,7 @@ def index():
     configs = (
         MonthConfig.query
         .filter_by(user_id=current_user.id)
+        .options(selectinload(MonthConfig.deductions))
         .order_by(MonthConfig.billing_year.desc(), MonthConfig.billing_month.desc())
         .all()
     )

@@ -102,6 +102,24 @@
         </div>
         {% endif %}
 
+        {# Terminale przypisane do konta (numery nadaje sprzedawca; tylko podgląd) #}
+        {% if is_self and profile_user.account_type in ('individual', 'company') and profile_user.terminals %}
+        <div class="card bg-base-100">
+            <div class="card-body gap-3">
+                <h2 class="font-semibold">Moje terminale</h2>
+                <ul class="divide-y divide-base-200">
+                    {% for t in profile_user.terminals %}
+                    <li class="py-2 flex items-center justify-between gap-3">
+                        <span class="font-mono font-semibold tracking-wide">{{ t.number }}</span>
+                        {% if t.note %}<span class="text-sm text-base-content/50 truncate">{{ t.note }}</span>{% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                <p class="text-xs text-base-content/40">Numer terminala przypisanego do Twojego konta — podaj go, kontaktując się z pomocą techniczną.</p>
+            </div>
+        </div>
+        {% endif %}
+
         <!-- Rodzaj konta -->
         <div class="card bg-base-100">
             <div class="card-body gap-2">

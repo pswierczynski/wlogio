@@ -432,6 +432,26 @@ class VacationBalance(db.Model):
 
 
 # ---------------------------------------------------------------------------
+# Terminale (urządzenia z Chromium uruchamiającym wlogio) przypisane do konta klienta.
+# Samo urządzenie nie ma tożsamości w aplikacji — na terminalu loguje się dowolne konto;
+# numer służy wyłącznie do ewidencji, który klient ma który terminal.
+# Numery nadaje się ręcznie (SQL / Supabase), jedno konto może mieć wiele terminali.
+# ---------------------------------------------------------------------------
+class Terminal(db.Model):
+    __tablename__ = 'terminals'
+
+    id = db.Column(db.Integer, primary_key=True)
+    # numer terminala (unikalny w całym systemie), np. 'WL-0001'
+    number = db.Column(db.String(32), nullable=False, unique=True, index=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False, index=True)
+    note = db.Column(db.String(200), nullable=True)      # np. lokalizacja, uwagi
+    assigned_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    owner = db.relationship('User', foreign_keys=[owner_id],
+                            backref=db.backref('terminals', order_by='Terminal.number'))
+
+
+# ---------------------------------------------------------------------------
 # Zespoły kont indywidualnych (widoczne w terminalu pracy)
 # ---------------------------------------------------------------------------
 TEAM_MAX_MEMBERS = 5

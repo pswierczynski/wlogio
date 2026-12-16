@@ -3,6 +3,7 @@ from flask_login import login_required, current_user
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
+from sqlalchemy.orm import selectinload
 
 from wlogio_app import db
 from wlogio_app.periods import MAX_START_DAY
@@ -130,7 +131,9 @@ def build_months_data(user_id, date_from=None, date_to=None, include_empty_curre
 
     configs = {
         (c.billing_year, c.billing_month): c
-        for c in MonthConfig.query.filter_by(user_id=user_id).all()
+        # potrącenia ładowane jednym zapytaniem (zamiast osobnego na każdy miesiąc)
+        for c in MonthConfig.query.filter_by(user_id=user_id)
+                 .options(selectinload(MonthConfig.deductions)).all()
     }
 
     sorted_keys = sorted(periods.keys(), key=lambda x: (x[0], x[1]), reverse=True)
@@ -776,6 +779,7 @@ def employee_settings(employee_id):
     configs = (
         MonthConfig.query
         .filter_by(user_id=employee.id)
+        .options(selectinload(MonthConfig.deductions))
         .order_by(MonthConfig.billing_year.desc(), MonthConfig.billing_month.desc())
         .all()
     )

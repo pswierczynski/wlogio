@@ -25,6 +25,15 @@ def create_app(config_name='default'):
     login_manager.init_app(app)
     migrate.init_app(app, db)
 
+    # Kompresja odpowiedzi (gzip/brotli): strona z długą historią ma kilka MB HTML-a, po
+    # kompresji ~3% tego rozmiaru. Biblioteka opcjonalna — bez niej aplikacja działa po staremu.
+    try:
+        from flask_compress import Compress
+        app.config.setdefault('COMPRESS_MIN_SIZE', 1024)
+        Compress(app)
+    except ImportError:
+        pass
+
     login_manager.login_view = 'auth.login'
     # Wyłącz automatyczny flash "Zaloguj się aby uzyskać dostęp"
     # — strona logowania nie potrzebuje tego komunikatu
