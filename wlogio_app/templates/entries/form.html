@@ -2,7 +2,10 @@
 {% block title %}{% if entry %}Edytuj wpis{% else %}Dodaj dzień{% endif %}{% endblock %}
 
 {% from "_employee_bar.html" import employee_bar %}
+{# Błędy z serwera (np. "wpis już istnieje") pokazujemy w formularzu, w tym samym miejscu co błędy godzin — nie nad treścią strony #}
+{% set hide_flash_errors = true %}
 {% block content %}
+{% set form_errors = get_flashed_messages(category_filter=['error']) %}
 <div class="w-full">
     {% if current_user.is_company and nav_effective_user %}
     {{ employee_bar(nav_effective_user, url_for('dashboard.index'), 'Panel pracy') }}
@@ -19,7 +22,7 @@
         <div class="card-body gap-5 p-4 sm:p-8">
             <form method="POST"
                   action="{% if entry %}{{ url_for('entries.edit', entry_id=entry.id) }}{% else %}{{ url_for('entries.add') }}{% endif %}"
-                  x-init="$watch('dateFrom', v => { if (!typeAllowed(v)) { entryType = remoteAllowed(v) ? 'remote' : 'vacation'; onEntryTypeChange(); } }); if (!typeAllowed(dateFrom)) { entryType = remoteAllowed(dateFrom) ? 'remote' : 'vacation'; onEntryTypeChange(); } fetchSingle();"
+                  x-init="$watch('dateFrom', () => { serverErr = false; }); $watch('entryType', () => { serverErr = false; }); $watch('dateFrom', v => { if (!typeAllowed(v)) { entryType = remoteAllowed(v) ? 'remote' : 'vacation'; onEntryTypeChange(); } }); if (!typeAllowed(dateFrom)) { entryType = remoteAllowed(dateFrom) ? 'remote' : 'vacation'; onEntryTypeChange(); } fetchSingle();"
                   x-data="{
                     employeeMode: {{ 'true' if employee_mode else 'false' }},
                     employeeToday: '{{ employee_today or '' }}',
@@ -43,6 +46,7 @@
                     timeStart:  '{% if entry and entry.time_start %}{{ entry.time_start.strftime('%H:%M') }}{% endif %}',
                     timeEnd:    '{% if entry and entry.time_end %}{{ entry.time_end.strftime('%H:%M') }}{% endif %}',
                     validationError: null,
+                    serverErr: {{ 'true' if form_errors else 'false' }},
 
                     /* --- Wiele przerw: lista obiektów {start, end} --- */
                     breakRows: {{ (existing_breaks | default([]) | tojson) | forceescape }},
@@ -610,6 +614,22 @@
                         Praca zdalna{% if next_remote %} &mdash; dzień nr <strong>{{ next_remote }}</strong>{% endif %}
                     </div>
                 </div>
+
+                    {# Błędy z serwera po wysłaniu formularza — to samo miejsce i wygląd co komunikat o godzinach #}
+                    {% if form_errors %}
+                    <div x-show="serverErr" x-cloak class="flex flex-col">
+                        {% for msg in form_errors %}
+                        <div class="alert alert-error py-2 text-sm mt-4 mb-3 text-left flex flex-row items-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" fill="none"
+                                 viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                      d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                            </svg>
+                            <span>{{ msg }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
 
                 <!-- INFO urlop / na żądanie -->
                 <div x-show="entryType === 'on_demand' || (entryType === 'vacation' && !(single && (single.unpaid || (single.choice && single.overflow === 'pool') || single.pool_year !== {{ today[:4] }})))" x-cloak>

@@ -206,6 +206,7 @@
 {% if current_user.is_authenticated %}<div class="flex-1 bg-base-200 content-corner">{% endif %}
 {# Komunikaty flash — pokazujemy tylko błędy (inline, nad treścią strony, bez
    floating "chmurki"). Potwierdzenia sukcesu ('success') są celowo ukryte. #}
+{% if not hide_flash_errors %}
 {% with messages = get_flashed_messages(with_categories=true) %}
 {% set error_messages = messages | selectattr('0', 'equalto', 'error') | list %}
 {% if error_messages %}
@@ -218,6 +219,7 @@
 </div>
 {% endif %}
 {% endwith %}
+{% endif %}
 
 <main class="container mx-auto px-3 sm:px-4 pt-4 sm:pt-6 pb-10 sm:pb-12 max-w-6xl">
     {% block content %}{% endblock %}
