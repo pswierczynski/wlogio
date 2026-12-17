@@ -26,6 +26,14 @@ class DevelopmentConfig(Config):
     DEBUG = True
 
 
+class TestingConfig(Config):
+    """Testy automatyczne (pytest): baza SQLite w pamięci, bez CSRF."""
+    TESTING = True
+    SECRET_KEY = 'test-secret-key'
+    SQLALCHEMY_DATABASE_URI = 'sqlite://'
+    WTF_CSRF_ENABLED = False
+
+
 class ProductionConfig(Config):
     DEBUG = False
     # Na produkcji brak awaryjnej wartości: bez SECRET_KEY aplikacja nie wystartuje (patrz create_app)
@@ -35,5 +43,6 @@ class ProductionConfig(Config):
 config = {
     'development': DevelopmentConfig,
     'production': ProductionConfig,
+    'testing': TestingConfig,
     'default': DevelopmentConfig
 }

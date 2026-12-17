@@ -10,3 +10,5 @@ venv/
 .venv/
 migrations/versions/
 frontend/node_modules/
+.coverage
+.pytest_cache/
