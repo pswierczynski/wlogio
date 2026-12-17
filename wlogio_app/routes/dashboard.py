@@ -147,6 +147,13 @@ def build_months_data(user_id, date_from=None, date_to=None, include_empty_curre
             # dniach w przyszłym okresie rok bieżący rozpada się na dwie osobne grupy
             sorted_keys.sort(reverse=True)
 
+    # Brakujące dni robocze (patrz niżej): liczone dopiero od pierwszego dnia z jakimkolwiek wpisem
+    # na koncie — dni sprzed rozpoczęcia korzystania z aplikacji nie są „niedodanymi”.
+    _first_entry = (db.session.query(db.func.min(WorkEntry.date))
+                    .filter(WorkEntry.user_id == user_id).scalar())
+    _missing_today = local_today()
+    _holiday_cache = {}
+
     months_data = []
     for key in sorted_keys:
         year, month = key
@@ -207,6 +214,28 @@ def build_months_data(user_id, date_from=None, date_to=None, include_empty_curre
             offday_rate=offday_rate,
             sick_pay_rate=sick_pay_percent,
         )
+
+        # Dni robocze (wg ustawień miesiąca) z przeszłości bez żadnego wpisu w panelu liczą się jako
+        # niedobór: każdy zmniejsza nadgodziny o normę dobową, a przez nadgodziny — prognozę.
+        # Pomijane: dzisiejszy i przyszłe dni, dni sprzed pierwszego wpisu na koncie, święta
+        # (państwowe i firmowe) oraz dni spoza zakresu date_from/date_to.
+        missing_days = 0
+        if period_range and _first_entry:
+            _have = {v.date for v in entry_views}
+            _lo = max(period_range[0], _first_entry, date_from or period_range[0])
+            _hi = min(period_range[1], _missing_today - timedelta(days=1), date_to or period_range[1])
+            _cur = _lo
+            while _cur <= _hi:
+                if _cur.weekday() in work_days_list and _cur not in _have:
+                    if _cur.year not in _holiday_cache:
+                        from wlogio_app.holidays import holidays_for
+                        _holiday_cache[_cur.year] = holidays_for(user_id, _cur.year)
+                    if _cur not in _holiday_cache[_cur.year]:
+                        missing_days += 1
+                _cur += timedelta(days=1)
+        summary['missing_days']  = missing_days
+        summary['missing_hours'] = missing_days * hours_per_day
+        summary['overtime_hours'] = summary['overtime_hours'] - summary['missing_hours']
 
         # Potrącenia: wynagrodzenie (z premią) pomniejszone o potrącenia ustawione w miesiącu.
         # net_salary to kwota „na rękę” używana w całej aplikacji; total_with_bonus zostaje
